@@ -19,10 +19,11 @@ struct MoreAppsCardMetrics {
     static let focusPadding: CGFloat = 20
     static let maximumWidth: CGFloat = 600
 
-    static func focusScale(width: CGFloat, spacing: CGFloat, reduceMotion: Bool) -> CGFloat {
-      // Reserve room for both neighbors during coordinated focus changes.
+    static func focusScale(width: CGFloat, spacing: CGFloat, edgeInset: CGFloat, reduceMotion: Bool) -> CGFloat {
       guard !reduceMotion, width > 0 else { return 1 }
-      return 1 + min(0.05, max(0, spacing - 2) / width)
+      // Centered scaling consumes half the extra width on each side.
+      let growth = max(0, min(spacing - 2, 2 * edgeInset))
+      return 1 + min(0.05, growth / width)
     }
   #else
     static let iconSize: CGFloat = 56

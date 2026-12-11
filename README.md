@@ -206,8 +206,9 @@ for a complete example.
 The UIKit setup is the same on tvOS. Only apps with a `.tvOS` destination are
 displayed. Cards fit the available width up to 600 points, with 32 points
 between them by default. Action captions wrap at narrow widths.
-Focus adds a border and shadow; scaling adapts to tighter spacing and stops
-when Reduce Motion is enabled. Attaching a focused background also adds a
+Focus adds a border and shadow. Scaling respects both card spacing and the
+smaller horizontal inset. It stops when either inset is zero or Reduce Motion
+is enabled. Attaching a focused background also adds a
 dark gradient behind the white section title.
 
 ```swift

@@ -58,6 +58,7 @@ final class MoreAppCardCell: UICollectionViewCell {
   private lazy var stackedWidth = textStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor)
   #if os(tvOS)
     private var spacing: CGFloat = 0
+    private var edgeInset: CGFloat = 0
   #endif
   private var imageTask: Task<Void, Never>?
   private var representedAppID: MoreApp.ID?
@@ -132,7 +133,8 @@ final class MoreAppCardCell: UICollectionViewCell {
       let scale =
         focused
         ? MoreAppsCardMetrics.focusScale(
-          width: bounds.width, spacing: spacing, reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
+          width: bounds.width, spacing: spacing, edgeInset: edgeInset,
+          reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         ) : 1
       transform = CGAffineTransform(scaleX: scale, y: scale)
       layer.zPosition = focused ? 1 : 0
@@ -154,6 +156,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     setNeedsLayout()
     #if os(tvOS)
       spacing = configuration.cardSpacing
+      edgeInset = min(configuration.contentInsets.leading, configuration.contentInsets.trailing)
       applyFocus(isFocused)
     #endif
     updateLayout()

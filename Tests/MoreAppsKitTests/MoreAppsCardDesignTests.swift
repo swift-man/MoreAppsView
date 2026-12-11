@@ -58,17 +58,43 @@ struct MoreAppsCardDesignTests {
 
   #if os(tvOS)
     @Test
+    func focusedCardFitsZeroAndAsymmetricInsets() {
+      for (leading, trailing) in [(0, 0), (4, 16), (16, 4)] {
+        let insets = NSDirectionalEdgeInsets(
+          top: 8, leading: CGFloat(leading), bottom: 8, trailing: CGFloat(trailing)
+        )
+        let metrics = MoreAppsCardMetrics(
+          traits: UITraitCollection(), availableWidth: 500 - insets.leading - insets.trailing,
+          showsSubtitle: true
+        )
+        let cell = MoreAppCardCell(
+          frame: CGRect(origin: CGPoint(x: insets.leading, y: 0), size: metrics.size)
+        )
+        cell.configure(
+          with: TestFixtures.app(platforms: [.tvOS]), configuration: .init(contentInsets: insets),
+          imageLoader: MoreAppsImageLoader.shared
+        )
+        cell.applyFocus(true, reduceMotion: false)
+        let growth = cell.bounds.width * (cell.transform.a - 1) / 2
+        #expect(growth <= insets.leading + 0.001)
+        #expect(growth <= insets.trailing + 0.001)
+        #expect(cell.contentView.layer.borderWidth > 0)
+        #expect((cell.transform == .identity) == (leading == 0))
+      }
+    }
+
+    @Test
     func focusFitsCustomSpacingAndResetsForReuse() {
       for gap: CGFloat in [0, 12, 28, MoreAppsConfiguration.default.cardSpacing] {
-        let scale = MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, reduceMotion: false)
+        let scale = MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, edgeInset: 16, reduceMotion: false)
         #expect((scale - 1) * 468 <= gap)
-        #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, reduceMotion: true) == 1)
+        #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, edgeInset: 16, reduceMotion: true) == 1)
       }
       let metrics = MoreAppsCardMetrics(
         traits: UITraitCollection(), availableWidth: 500 - 32, showsSubtitle: true
       )
       #expect(metrics.size.width == 468)
-      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, reduceMotion: false) == 1.05)
+      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, edgeInset: 16, reduceMotion: false) == 1.05)
       let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
       cell.configure(
         with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
@@ -126,6 +152,13 @@ struct MoreAppsCardDesignTests {
       let caption = String(localized: "more_apps_open_or_view_action", bundle: .module)
       let action = try #require(labels(in: cell).first { $0.text == caption })
       #expect(action.numberOfLines == 0)
+      cell.setNeedsLayout()
+      cell.layoutIfNeeded()
+      #expect(action.bounds.width == 120)
+      let fittingSize = action.sizeThatFits(
+        CGSize(width: action.bounds.width, height: .greatestFiniteMagnitude)
+      )
+      #expect(action.bounds.height >= fittingSize.height)
       let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
       let required = MoreAppsCardMetrics.actionHeight(width: 120, traits: traits)
       #expect(required > ceil(font.lineHeight))
