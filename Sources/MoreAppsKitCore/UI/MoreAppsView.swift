@@ -499,7 +499,10 @@ public final class MoreAppsView: UIView {
 
   private func updateLayoutMetrics() {
     let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
-    guard availableWidth > 0 else { return }
+    guard availableWidth > 0 else {
+      collectionView.isHidden = true
+      return
+    }
     let cardSize = MoreAppsCardMetrics(
       traits: traitCollection,
       availableWidth: availableWidth,
@@ -527,6 +530,7 @@ public final class MoreAppsView: UIView {
       cardSize.height
       + flowLayout.sectionInset.top
       + flowLayout.sectionInset.bottom
+    collectionView.isHidden = false
   }
 }
 

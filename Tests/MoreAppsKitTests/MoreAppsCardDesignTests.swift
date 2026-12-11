@@ -57,23 +57,63 @@ struct MoreAppsCardDesignTests {
   }
 
   @Test
-  func unavailableWidthPreservesPreviousCardSize() throws {
-    let view = MoreAppsView(configuration: .init(hidesWhenEmpty: false))
+  func unavailableWidthPreservesPreviousCardSize() async throws {
+    let view = MoreAppsView(configuration: .init(showsTitle: false))
     let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
     let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
     view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+    let visible = AsyncTestSignal()
+    let observation = view.observe(\.isHidden, options: [.new]) { _, change in
+      if change.newValue == false { visible.signal() }
+    }
+    defer { observation.invalidate() }
+    view.setApps([TestFixtures.app(platforms: [.current])])
+    await visible.wait()
     view.layoutIfNeeded()
     let validSize = layout.itemSize
     #expect(validSize.width > 200)
+    #expect(!collection.isHidden)
+    try #require(collection.numberOfSections == 1)
+    #expect(collection.numberOfItems(inSection: 0) == 1)
     for width: CGFloat in [32, 16, 0] {
       view.bounds.size.width = width
       view.setNeedsLayout()
       view.layoutIfNeeded()
       #expect(layout.itemSize == validSize)
+      #expect(collection.isHidden)
     }
+    view.bounds.size.width = 300
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    #expect(!collection.isHidden)
+    #expect(layout.itemSize.width == 268)
+    #expect(collection.numberOfItems(inSection: 0) == 1)
   }
 
   #if os(tvOS)
+    @Test
+    func titleBackdropFitsActualHorizontalSpace() throws {
+      let host = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
+      let title = MoreAppsTitleLabel()
+      title.translatesAutoresizingMaskIntoConstraints = false
+      host.addSubview(title)
+      title.showsBackdrop = true
+      let backdrop = try #require(host.subviews.first { $0 !== title })
+      let left = title.leftAnchor.constraint(equalTo: host.leftAnchor)
+      let right = title.rightAnchor.constraint(equalTo: host.rightAnchor)
+      NSLayoutConstraint.activate([
+        left, right, title.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+        title.heightAnchor.constraint(equalToConstant: 48),
+      ])
+      for (start, end) in [(0, 0), (4, 32), (32, 4)] {
+        left.constant = CGFloat(start)
+        right.constant = -CGFloat(end)
+        host.layoutIfNeeded()
+        #expect(backdrop.frame.minX == max(0, title.frame.minX - 16))
+        #expect(backdrop.frame.maxX == min(host.bounds.width, title.frame.maxX + 16))
+      }
+    }
+
     @Test
     func focusedCardFitsZeroAndAsymmetricInsets() {
       for (leading, trailing) in [(0, 0), (4, 16), (16, 4)] {
