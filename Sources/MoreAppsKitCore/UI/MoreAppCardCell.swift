@@ -243,6 +243,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     contentStack.alignment = metrics.stacked ? .leading : .center
     stackedWidth.isActive = metrics.stacked
     nameLabel.numberOfLines = metrics.nameLines
+    subtitleLabel.numberOfLines = metrics.subtitleLines
   }
 
   private func setUpViews() {

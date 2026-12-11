@@ -80,6 +80,7 @@ struct MoreAppsCardDesignTests {
       #expect(!standard.stacked)
       #expect(large.stacked)
       #expect(large.nameLines > standard.nameLines)
+      #expect(large.subtitleLines == 3)
       #expect(large.size.width == 358)
       #expect(large.size.height > standard.size.height)
     }

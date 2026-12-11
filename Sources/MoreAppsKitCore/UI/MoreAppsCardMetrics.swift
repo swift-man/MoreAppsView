@@ -12,6 +12,7 @@ import UIKit
 struct MoreAppsCardMetrics {
   let stacked: Bool
   let nameLines: Int
+  let subtitleLines: Int
   let size: CGSize
   #if os(tvOS)
     static let iconSize: CGFloat = 96
@@ -37,12 +38,13 @@ struct MoreAppsCardMetrics {
       let width = min(limit, max(200, availableWidth))
     #endif
     nameLines = stacked ? 4 : 2
+    subtitleLines = stacked ? 3 : 2
 
     func height(_ style: UIFont.TextStyle) -> CGFloat {
       ceil(UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).lineHeight)
     }
 
-    let subtitle = showsSubtitle ? 2 * height(.subheadline) + 3 : 0
+    let subtitle = showsSubtitle ? CGFloat(subtitleLines) * height(.subheadline) + 3 : 0
     let text = CGFloat(nameLines) * height(.headline) + subtitle + 6 + height(.footnote)
     #if os(tvOS)
       let content = max(Self.iconSize, text)

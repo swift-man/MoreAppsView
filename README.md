@@ -188,7 +188,8 @@ final class AppsViewController: UIViewController {
 
 iPhone cards use up to 340 points in compact layouts and 380 in regular layouts.
 At accessibility text sizes, the icon moves above the text and the app name
-can span four lines. Allow the row to grow vertically. Dynamic Type, semantic
+can span four lines, with up to three lines for the subtitle. Allow the row
+to grow vertically. Dynamic Type, semantic
 colors, VoiceOver, and touch highlighting
 are enabled by default. With `.platformPresentation`, a successful deep link
 opens the installed app; otherwise StoreKit displays Apple's App Store overlay
