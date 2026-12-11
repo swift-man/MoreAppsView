@@ -36,17 +36,20 @@ final class MoreAppsTitleLabel: UILabel {
       backdrop.translatesAutoresizingMaskIntoConstraints = false
       superview.insertSubview(backdrop, belowSubview: self)
       // Let the padding collapse before compressing the title itself.
-      let left = backdrop.leftAnchor.constraint(equalTo: leftAnchor, constant: -16)
-      let right = backdrop.rightAnchor.constraint(equalTo: rightAnchor, constant: 16)
-      left.priority = .defaultLow
-      right.priority = .defaultLow
-      NSLayoutConstraint.activate([
-        left, right,
-        backdrop.leftAnchor.constraint(greaterThanOrEqualTo: superview.leftAnchor),
-        backdrop.rightAnchor.constraint(lessThanOrEqualTo: superview.rightAnchor),
+      let padding = [
+        backdrop.leftAnchor.constraint(equalTo: leftAnchor, constant: -16),
+        backdrop.rightAnchor.constraint(equalTo: rightAnchor, constant: 16),
         backdrop.topAnchor.constraint(equalTo: topAnchor, constant: -6),
         backdrop.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 6),
-      ])
+      ]
+      padding.forEach { $0.priority = .defaultLow }
+      NSLayoutConstraint.activate(
+        padding + [
+          backdrop.leftAnchor.constraint(greaterThanOrEqualTo: superview.leftAnchor),
+          backdrop.rightAnchor.constraint(lessThanOrEqualTo: superview.rightAnchor),
+          backdrop.topAnchor.constraint(greaterThanOrEqualTo: superview.topAnchor),
+          backdrop.bottomAnchor.constraint(lessThanOrEqualTo: superview.bottomAnchor),
+        ])
     }
 
     private final class Backdrop: UIView {

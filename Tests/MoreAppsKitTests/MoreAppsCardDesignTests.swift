@@ -92,7 +92,7 @@ struct MoreAppsCardDesignTests {
 
   #if os(tvOS)
     @Test
-    func titleBackdropFitsActualHorizontalSpace() throws {
+    func titleBackdropFitsHostBounds() throws {
       let host = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
       let title = MoreAppsTitleLabel()
       title.translatesAutoresizingMaskIntoConstraints = false
@@ -101,16 +101,20 @@ struct MoreAppsCardDesignTests {
       let backdrop = try #require(host.subviews.first { $0 !== title })
       let left = title.leftAnchor.constraint(equalTo: host.leftAnchor)
       let right = title.rightAnchor.constraint(equalTo: host.rightAnchor)
+      let top = title.topAnchor.constraint(equalTo: host.topAnchor)
       NSLayoutConstraint.activate([
-        left, right, title.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+        left, right, top,
         title.heightAnchor.constraint(equalToConstant: 48),
       ])
-      for (start, end) in [(0, 0), (4, 32), (32, 4)] {
+      for (start, end, offset) in [(0, 0, 0), (4, 32, 16), (32, 4, 32)] {
         left.constant = CGFloat(start)
         right.constant = -CGFloat(end)
+        top.constant = CGFloat(offset)
         host.layoutIfNeeded()
         #expect(backdrop.frame.minX == max(0, title.frame.minX - 16))
         #expect(backdrop.frame.maxX == min(host.bounds.width, title.frame.maxX + 16))
+        #expect(backdrop.frame.minY == max(0, title.frame.minY - 6))
+        #expect(backdrop.frame.maxY == min(host.bounds.height, title.frame.maxY + 6))
       }
     }
 
@@ -196,6 +200,15 @@ struct MoreAppsCardDesignTests {
       #expect(title.textColor == .label)
     }
   #else
+    @Test
+    func actionHeightTracksDynamicTypeAtFixedWidth() {
+      let standard = UITraitCollection(preferredContentSizeCategory: .large)
+      let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+      let initial = MoreAppsCardMetrics.actionHeight(width: 120, traits: standard)
+      #expect(MoreAppsCardMetrics.actionHeight(width: 120, traits: large) > initial)
+      #expect(MoreAppsCardMetrics.actionHeight(width: 120, traits: standard) == initial)
+    }
+
     @Test
     func narrowAccessibilityCardFitsMultilineAction() throws {
       let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
