@@ -75,19 +75,54 @@ struct MoreAppsCardDesignTests {
     #expect(!collection.isHidden)
     try #require(collection.numberOfSections == 1)
     #expect(collection.numberOfItems(inSection: 0) == 1)
-    for width: CGFloat in [32, 16, 0] {
+    let minimumHostWidth = MoreAppsCardMetrics.minimumWidth + 32
+    for width: CGFloat in [minimumHostWidth - 1, 60, 32, 16, 0] {
       view.bounds.size.width = width
       view.setNeedsLayout()
       view.layoutIfNeeded()
       #expect(layout.itemSize == validSize)
       #expect(collection.isHidden)
     }
-    view.bounds.size.width = 300
+    view.bounds.size.width = minimumHostWidth
     view.setNeedsLayout()
     view.layoutIfNeeded()
     #expect(!collection.isHidden)
-    #expect(layout.itemSize.width == 268)
+    #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
     #expect(collection.numberOfItems(inSection: 0) == 1)
+  }
+
+  @Test(arguments: [true, false])
+  func iconFallbackDistinguishesCancellationFromFailure(cancelled: Bool) async throws {
+    let loader = FailingIconLoader(cancelled: cancelled)
+    let cell = MoreAppCardCell(frame: .zero)
+    let app = MoreApp(
+      id: "icon", bundleIdentifier: "com.example.icon", name: "Sample",
+      iconURL: URL(string: "https://example.com/icon.png"),
+      destinations: TestFixtures.app(platforms: [.current]).destinations, sortOrder: 0
+    )
+    cell.configure(with: app, configuration: .default, imageLoader: loader)
+    let initial = try #require(labels(in: cell).first { $0.text == "S" })
+    await loader.finished.wait()
+    #expect(initial.isHidden == cancelled)
+    let icon = try #require(initial.superview as? UIImageView)
+    #expect((icon.image != nil) == cancelled)
+  }
+
+  private final class FailingIconLoader: MoreAppsImageLoading {
+    let finished = AsyncTestSignal()
+    let cancelled: Bool
+
+    init(cancelled: Bool) { self.cancelled = cancelled }
+
+    func image(for url: URL) async throws -> UIImage {
+      defer { finished.signal() }
+      if cancelled { throw CancellationError() }
+      throw URLError(.badServerResponse)
+    }
+
+    func image(for url: URL, maximumPixelSize: Int) async throws -> UIImage {
+      try await image(for: url)
+    }
   }
 
   #if os(tvOS)

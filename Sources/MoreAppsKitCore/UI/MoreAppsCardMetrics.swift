@@ -10,6 +10,9 @@ import UIKit
 
 @MainActor
 struct MoreAppsCardMetrics {
+  static let contentInset: CGFloat = 14
+  // In the stacked layout, the icon and text share the same column.
+  static var minimumWidth: CGFloat { iconSize + 2 * contentInset }
   let stacked: Bool
   let nameLines: Int
   let subtitleLines: Int
@@ -55,11 +58,11 @@ struct MoreAppsCardMetrics {
     }
 
     let subtitle = showsSubtitle ? CGFloat(subtitleLines) * height(.subheadline) + 3 : 0
-    let textWidth = max(1, width - 28 - (stacked ? 0 : Self.iconSize + 12))
+    let textWidth = max(1, width - 2 * Self.contentInset - (stacked ? 0 : Self.iconSize + 12))
     let action = Self.actionHeight(width: textWidth, traits: traits)
     let text = CGFloat(nameLines) * height(.headline) + subtitle + 6 + action
     let content = stacked ? Self.iconSize + 12 + text : max(Self.iconSize, text)
-    size = CGSize(width: width, height: content + 28)
+    size = CGSize(width: width, height: content + 2 * Self.contentInset)
   }
 
   // Keep only the latest measurement so animated widths cannot grow the cache.

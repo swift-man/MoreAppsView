@@ -117,6 +117,11 @@ final class MoreAppCardCell: UICollectionViewCell {
   #if os(tvOS)
     override var canBecomeFocused: Bool { true }
 
+    @objc private func reduceMotionDidChange(_ notification: Notification) {
+      guard isFocused else { return }
+      applyFocus(true)
+    }
+
     override func didUpdateFocus(
       in context: UIFocusUpdateContext,
       with coordinator: UIFocusAnimationCoordinator
@@ -230,6 +235,9 @@ final class MoreAppCardCell: UICollectionViewCell {
         }
         self.iconImageView.image = image
         self.iconImageView.tintColor = nil
+      } catch is CancellationError {
+        // Cache invalidation cancels the loader without cancelling this task.
+        return
       } catch {
         guard !Task.isCancelled, let self, self.representedAppID == appID else { return }
         self.showInitial()
@@ -276,12 +284,8 @@ final class MoreAppCardCell: UICollectionViewCell {
     contentView.backgroundColor = Self.cardBackgroundColor
     contentView.layer.cornerCurve = .continuous
     contentView.layer.masksToBounds = true
-    contentView.directionalLayoutMargins = .init(
-      top: 14,
-      leading: 14,
-      bottom: 14,
-      trailing: 14
-    )
+    let inset = MoreAppsCardMetrics.contentInset
+    contentView.directionalLayoutMargins = .init(top: inset, leading: inset, bottom: inset, trailing: inset)
 
     iconImageView.translatesAutoresizingMaskIntoConstraints = false
     iconImageView.contentMode = .scaleAspectFill
@@ -333,6 +337,10 @@ final class MoreAppCardCell: UICollectionViewCell {
     contentView.addSubview(contentStack)
 
     #if os(tvOS)
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(reduceMotionDidChange(_:)),
+        name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil
+      )
       layer.shadowRadius = 14
       layer.shadowOffset = CGSize(width: 0, height: 7)
       contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: traitCollection).cgColor

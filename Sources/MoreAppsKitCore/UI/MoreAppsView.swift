@@ -499,7 +499,7 @@ public final class MoreAppsView: UIView {
 
   private func updateLayoutMetrics() {
     let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
-    guard availableWidth > 0 else {
+    guard availableWidth >= MoreAppsCardMetrics.minimumWidth else {
       collectionView.isHidden = true
       return
     }
