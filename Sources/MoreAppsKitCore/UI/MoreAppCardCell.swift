@@ -132,7 +132,7 @@ final class MoreAppCardCell: UICollectionViewCell {
       let scale =
         focused
         ? MoreAppsCardMetrics.focusScale(
-          spacing: spacing, reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
+          width: bounds.width, spacing: spacing, reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         ) : 1
       transform = CGAffineTransform(scaleX: scale, y: scale)
       layer.zPosition = focused ? 1 : 0
@@ -241,11 +241,10 @@ final class MoreAppCardCell: UICollectionViewCell {
   }
 
   override func layoutSubviews() {
-    #if os(iOS)
-      updateLayout()
-    #endif
+    updateLayout()
     super.layoutSubviews()
     #if os(tvOS)
+      if isFocused { applyFocus(true) }
       layer.shadowPath =
         UIBezierPath(
           roundedRect: bounds, cornerRadius: contentView.layer.cornerRadius
@@ -254,15 +253,14 @@ final class MoreAppCardCell: UICollectionViewCell {
   }
 
   private func updateLayout() {
-    let metrics = MoreAppsCardMetrics(
-      traits: traitCollection, availableWidth: bounds.width, showsSubtitle: !subtitleLabel.isHidden)
-    guard stackedWidth.isActive != metrics.stacked else { return }
+    let stacked = MoreAppsCardMetrics.stacksContent(width: bounds.width, traits: traitCollection)
+    guard stackedWidth.isActive != stacked else { return }
     stackedWidth.isActive = false
-    contentStack.axis = metrics.stacked ? .vertical : .horizontal
-    contentStack.alignment = metrics.stacked ? .leading : .center
-    stackedWidth.isActive = metrics.stacked
-    nameLabel.numberOfLines = metrics.nameLines
-    subtitleLabel.numberOfLines = metrics.subtitleLines
+    contentStack.axis = stacked ? .vertical : .horizontal
+    contentStack.alignment = stacked ? .leading : .center
+    stackedWidth.isActive = stacked
+    nameLabel.numberOfLines = stacked ? 4 : 2
+    subtitleLabel.numberOfLines = stacked ? 3 : 2
   }
 
   private func setUpViews() {
@@ -299,8 +297,8 @@ final class MoreAppCardCell: UICollectionViewCell {
     actionLabel.font = .preferredFont(forTextStyle: .footnote)
     actionLabel.adjustsFontForContentSizeCategory = true
     actionLabel.textColor = .link
-    actionLabel.adjustsFontSizeToFitWidth = true
-    actionLabel.minimumScaleFactor = 0.75
+    actionLabel.numberOfLines = 0
+    actionLabel.lineBreakMode = .byWordWrapping
 
     nameLabel.font = .preferredFont(forTextStyle: .headline)
     nameLabel.adjustsFontForContentSizeCategory = true

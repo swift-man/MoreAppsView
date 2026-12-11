@@ -60,11 +60,16 @@ struct MoreAppsCardDesignTests {
     @Test
     func focusFitsCustomSpacingAndResetsForReuse() {
       for gap: CGFloat in [0, 12, 28, MoreAppsConfiguration.default.cardSpacing] {
-        let scale = MoreAppsCardMetrics.focusScale(spacing: gap, reduceMotion: false)
-        #expect((scale - 1) * MoreAppsCardMetrics.width <= gap)
-        #expect(MoreAppsCardMetrics.focusScale(spacing: gap, reduceMotion: true) == 1)
+        let scale = MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, reduceMotion: false)
+        #expect((scale - 1) * 468 <= gap)
+        #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, reduceMotion: true) == 1)
       }
-      let cell = MoreAppCardCell(frame: .zero)
+      let metrics = MoreAppsCardMetrics(
+        traits: UITraitCollection(), availableWidth: 500 - 32, showsSubtitle: true
+      )
+      #expect(metrics.size.width == 468)
+      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, reduceMotion: false) == 1.05)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
       cell.configure(
         with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
         imageLoader: MoreAppsImageLoader.shared
@@ -106,6 +111,30 @@ struct MoreAppsCardDesignTests {
       #expect(title.textColor == .label)
     }
   #else
+    @Test
+    func narrowAccessibilityCardFitsMultilineAction() throws {
+      let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+      let metrics = MoreAppsCardMetrics(traits: traits, availableWidth: 180 - 32, showsSubtitle: true)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
+      cell.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+      cell.updateTraitsIfNeeded()
+      cell.configure(
+        with: TestFixtures.app(),
+        configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
+        imageLoader: MoreAppsImageLoader.shared
+      )
+      let caption = String(localized: "more_apps_open_or_view_action", bundle: .module)
+      let action = try #require(labels(in: cell).first { $0.text == caption })
+      #expect(action.numberOfLines == 0)
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+      let required = MoreAppsCardMetrics.actionHeight(width: 120, traits: traits)
+      #expect(required > ceil(font.lineHeight))
+      #expect(
+        metrics.size.height >= 28 + 56 + 12 + required + 4
+          * ceil(UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).lineHeight) + 3
+          * ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight))
+    }
+
     @Test
     func narrowCardFitsInsetsAndAdaptsWhenResized() throws {
       let metrics = MoreAppsCardMetrics(
