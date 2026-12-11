@@ -38,10 +38,13 @@ public final class MoreAppsView: UIView {
   /// instances; ownership is exclusive and the most recent assignment wins.
   public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
     didSet {
-      guard oldValue !== focusedBackgroundView else { return }
       titleLabel.showsBackdrop = focusedBackgroundView != nil
+      guard oldValue !== focusedBackgroundView else { return }
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
-      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID)
+      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) { [weak self] in
+        guard let self, self.focusedBackgroundView == nil else { return }
+        self.titleLabel.showsBackdrop = false
+      }
       renderFocusedBackground(
         appID: store.focusedAppID,
         imageURL: store.focusedBackgroundImageURL,
@@ -269,7 +272,11 @@ public final class MoreAppsView: UIView {
     collectionView.backgroundColor = .clear
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.alwaysBounceHorizontal = true
-    collectionView.clipsToBounds = false
+    #if os(tvOS)
+      collectionView.clipsToBounds = false
+    #else
+      collectionView.clipsToBounds = true
+    #endif
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.delegate = self
     collectionView.register(

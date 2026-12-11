@@ -390,7 +390,7 @@ struct MoreAppsViewTests {
   func testCardExposesCombinedAccessibilityAction() {
     let cell = MoreAppCardCell(frame: .zero)
     cell.configure(
-      with: TestFixtures.app(),
+      with: TestFixtures.app(platforms: [.current]),
       configuration: .default,
       imageLoader: MoreAppsImageLoader.shared
     )

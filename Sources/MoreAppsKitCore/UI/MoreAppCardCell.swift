@@ -128,11 +128,11 @@ final class MoreAppCardCell: UICollectionViewCell {
       }
     }
 
-    func applyFocus(_ focused: Bool) {
+    func applyFocus(_ focused: Bool, reduceMotion: Bool? = nil) {
       let scale =
         focused
         ? MoreAppsCardMetrics.focusScale(
-          spacing: spacing, reduceMotion: UIAccessibility.isReduceMotionEnabled
+          spacing: spacing, reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         ) : 1
       transform = CGAffineTransform(scaleX: scale, y: scale)
       layer.zPosition = focused ? 1 : 0
@@ -151,6 +151,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     imageTask?.cancel()
 
     contentView.layer.cornerRadius = configuration.cardCornerRadius
+    setNeedsLayout()
     #if os(tvOS)
       spacing = configuration.cardSpacing
       applyFocus(isFocused)
@@ -178,10 +179,14 @@ final class MoreAppCardCell: UICollectionViewCell {
       ) != nil
     let hasStore = destination.flatMap { MoreAppsURLPolicy.allowedAppStoreURL($0.appStoreURL) } != nil
     let actionKey: String.LocalizationValue
-    let hintKey: String.LocalizationValue
+    let hintKey: String.LocalizationValue?
+    accessibilityTraits = canOpen || hasStore ? [.button] : [.button, .notEnabled]
     if !canOpen {
       actionKey = hasStore ? "more_apps_store_action" : "more_apps_unavailable"
-      hintKey = hasStore ? "more_apps_store_hint" : "more_apps_unavailable"
+      hintKey = hasStore ? "more_apps_store_hint" : nil
+    } else if !hasStore {
+      actionKey = "more_apps_open_action"
+      hintKey = "more_apps_app_only_hint"
     } else {
       #if os(iOS)
         let presentsOptions =
@@ -205,7 +210,7 @@ final class MoreAppCardCell: UICollectionViewCell {
       .compactMap { $0 }
       .filter { !$0.isEmpty }
       .joined(separator: ", ")
-    accessibilityHint = String(localized: hintKey, bundle: .module)
+    accessibilityHint = hintKey.map { String(localized: $0, bundle: .module) }
 
     guard let iconURL = app.iconURL else {
       showInitial()
@@ -235,9 +240,23 @@ final class MoreAppCardCell: UICollectionViewCell {
     initialLabel.isHidden = false
   }
 
+  override func layoutSubviews() {
+    #if os(iOS)
+      updateLayout()
+    #endif
+    super.layoutSubviews()
+    #if os(tvOS)
+      layer.shadowPath =
+        UIBezierPath(
+          roundedRect: bounds, cornerRadius: contentView.layer.cornerRadius
+        ).cgPath
+    #endif
+  }
+
   private func updateLayout() {
     let metrics = MoreAppsCardMetrics(
       traits: traitCollection, availableWidth: bounds.width, showsSubtitle: !subtitleLabel.isHidden)
+    guard stackedWidth.isActive != metrics.stacked else { return }
     stackedWidth.isActive = false
     contentStack.axis = metrics.stacked ? .vertical : .horizontal
     contentStack.alignment = metrics.stacked ? .leading : .center
@@ -315,12 +334,18 @@ final class MoreAppCardCell: UICollectionViewCell {
     #if os(tvOS)
       layer.shadowRadius = 14
       layer.shadowOffset = CGSize(width: 0, height: 7)
-      contentView.layer.borderColor = UIColor.systemBlue.cgColor
+      contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: traitCollection).cgColor
+      registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+        (cell: MoreAppCardCell, _) in
+        cell.contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: cell.traitCollection).cgColor
+      }
       iconImageView.layer.cornerRadius = 22
     #else
       iconImageView.layer.cornerRadius = 14
     #endif
 
+    let iconWidth = iconImageView.widthAnchor.constraint(equalToConstant: MoreAppsCardMetrics.iconSize)
+    iconWidth.priority = UILayoutPriority(999)
     NSLayoutConstraint.activate([
       initialLabel.centerXAnchor.constraint(equalTo: iconImageView.centerXAnchor),
       initialLabel.centerYAnchor.constraint(equalTo: iconImageView.centerYAnchor),
@@ -341,7 +366,8 @@ final class MoreAppCardCell: UICollectionViewCell {
       contentStack.centerYAnchor.constraint(
         equalTo: contentView.layoutMarginsGuide.centerYAnchor
       ),
-      iconImageView.widthAnchor.constraint(equalToConstant: MoreAppsCardMetrics.iconSize),
+      iconWidth,
+      iconImageView.widthAnchor.constraint(lessThanOrEqualTo: contentStack.widthAnchor),
       iconImageView.heightAnchor.constraint(equalTo: iconImageView.widthAnchor),
     ])
   }

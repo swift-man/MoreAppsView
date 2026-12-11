@@ -36,6 +36,26 @@ struct MoreAppsCardDesignTests {
     #expect(initial.text == nil)
   }
 
+  @Test
+  func unavailableAndDeepLinkOnlyCardsDoNotAdvertiseTheStore() throws {
+    let cell = MoreAppCardCell(frame: .zero)
+    let app = TestFixtures.app(
+      platforms: [.current], appStoreURL: try #require(URL(string: "https://example.org"))
+    )
+    cell.configure(with: app, configuration: .default, imageLoader: MoreAppsImageLoader.shared)
+    #expect(cell.accessibilityTraits.contains(.notEnabled))
+    #expect(cell.accessibilityHint == nil)
+    cell.configure(
+      with: app,
+      configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
+      imageLoader: MoreAppsImageLoader.shared
+    )
+    #expect(!cell.accessibilityTraits.contains(.notEnabled))
+    #expect(cell.accessibilityHint == String(localized: "more_apps_app_only_hint", bundle: .module))
+    let action = String(localized: "more_apps_open_action", bundle: .module)
+    #expect(labels(in: cell).contains { $0.text == action })
+  }
+
   #if os(tvOS)
     @Test
     func focusFitsCustomSpacingAndResetsForReuse() {
@@ -45,13 +65,32 @@ struct MoreAppsCardDesignTests {
         #expect(MoreAppsCardMetrics.focusScale(spacing: gap, reduceMotion: true) == 1)
       }
       let cell = MoreAppCardCell(frame: .zero)
-      cell.applyFocus(true)
+      cell.configure(
+        with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
+        imageLoader: MoreAppsImageLoader.shared
+      )
+      cell.applyFocus(true, reduceMotion: false)
+      #expect(cell.transform != .identity)
       #expect(cell.contentView.layer.borderWidth > 0)
       #expect(cell.layer.shadowOpacity > 0)
       cell.prepareForReuse()
       #expect(cell.contentView.layer.borderWidth == 0)
       #expect(cell.layer.shadowOpacity == 0)
       #expect(cell.transform == .identity)
+    }
+
+    @Test
+    func releasedBackgroundRestoresTitleWithoutExplicitDetach() async throws {
+      let view = MoreAppsView()
+      let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      var background: MoreAppsFocusedBackgroundView? = MoreAppsFocusedBackgroundView()
+      view.focusedBackgroundView = background
+      #expect(title.showsBackdrop)
+      background = nil
+      #expect(view.focusedBackgroundView == nil)
+      for _ in 0..<100 where title.showsBackdrop { await Task.yield() }
+      #expect(!title.showsBackdrop)
+      #expect(title.textColor == .label)
     }
 
     @Test
@@ -67,6 +106,26 @@ struct MoreAppsCardDesignTests {
       #expect(title.textColor == .label)
     }
   #else
+    @Test
+    func narrowCardFitsInsetsAndAdaptsWhenResized() throws {
+      let metrics = MoreAppsCardMetrics(
+        traits: UITraitCollection(preferredContentSizeCategory: .large),
+        availableWidth: 180 - 32, showsSubtitle: true
+      )
+      #expect(metrics.size.width == 148)
+      #expect(metrics.stacked)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
+      cell.configure(
+        with: TestFixtures.app(), configuration: .default, imageLoader: MoreAppsImageLoader.shared
+      )
+      let stack = try #require(cell.contentView.subviews.compactMap { $0 as? UIStackView }.first)
+      #expect(stack.axis == .vertical)
+      cell.bounds.size.width = 340
+      cell.setNeedsLayout()
+      cell.layoutIfNeeded()
+      #expect(stack.axis == .horizontal)
+    }
+
     @Test
     func accessibilityLayoutUsesAvailableWidthAndMoreTitleLines() {
       let standard = MoreAppsCardMetrics(

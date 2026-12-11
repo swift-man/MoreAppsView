@@ -4,6 +4,11 @@
 
 ### Changed
 
+- tvOS defaults: card width 420 → 600 pt, spacing 12 → 32 pt, and Reduce
+  Motion focus scale 1.02 → 1.0.
+- iOS defaults: icon size 64 → 56 pt and standard compact/regular card
+  widths 220/260 → up to 340/380 pt (480 pt at accessibility sizes).
+
 - Widen app cards, stack content at iOS accessibility sizes, and show
   destination-aware captions and app initials for missing icons.
 - Improve tvOS title contrast over artwork and distinguish focus with a

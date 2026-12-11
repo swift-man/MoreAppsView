@@ -186,8 +186,10 @@ final class AppsViewController: UIViewController {
 }
 ```
 
-iPhone cards use up to 340 points in compact layouts and 380 in regular layouts.
-At accessibility text sizes, the icon moves above the text and the app name
+At standard text sizes, iOS cards use up to 340 points in compact layouts and
+380 in regular layouts. Accessibility sizes use up to 480 points. Cards fit
+the available width after insets. At accessibility sizes or below 220 points
+of available width, the icon moves above the text and the app name
 can span four lines, with up to three lines for the subtitle. Allow the row
 to grow vertically. Dynamic Type, semantic
 colors, VoiceOver, and touch highlighting

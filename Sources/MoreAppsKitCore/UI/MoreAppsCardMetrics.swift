@@ -33,9 +33,10 @@ struct MoreAppsCardMetrics {
       stacked = false
       let width = Self.width
     #else
-      stacked = traits.preferredContentSizeCategory.isAccessibilityCategory
-      let limit: CGFloat = stacked ? 480 : (traits.horizontalSizeClass == .regular ? 380 : 340)
-      let width = min(limit, max(200, availableWidth))
+      let accessibility = traits.preferredContentSizeCategory.isAccessibilityCategory
+      let limit: CGFloat = accessibility ? 480 : (traits.horizontalSizeClass == .regular ? 380 : 340)
+      let width = min(limit, max(1, availableWidth))
+      stacked = accessibility || width < 220
     #endif
     nameLines = stacked ? 4 : 2
     subtitleLines = stacked ? 3 : 2
