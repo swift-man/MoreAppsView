@@ -15,12 +15,14 @@ final class MoreAppsTitleLabel: UILabel {
       #if os(tvOS)
         textColor = showsBackdrop ? .white : .label
         backdrop.isHidden = !showsBackdrop || isHidden
+        if oldValue && !showsBackdrop { backdropDidHide?() }
       #endif
     }
   }
 
   #if os(tvOS)
     private let backdrop = Backdrop()
+    var backdropDidHide: (() -> Void)?
 
     override var isHidden: Bool {
       didSet { backdrop.isHidden = !showsBackdrop || isHidden }

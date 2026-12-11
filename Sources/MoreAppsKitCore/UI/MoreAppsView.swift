@@ -498,9 +498,11 @@ public final class MoreAppsView: UIView {
   }
 
   private func updateLayoutMetrics() {
+    let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
+    guard availableWidth > 0 else { return }
     let cardSize = MoreAppsCardMetrics(
       traits: traitCollection,
-      availableWidth: bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing,
+      availableWidth: availableWidth,
       showsSubtitle: configuration.showsSubtitle
     ).size
     let focusPadding = MoreAppsCardMetrics.focusPadding

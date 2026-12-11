@@ -56,6 +56,23 @@ struct MoreAppsCardDesignTests {
     #expect(labels(in: cell).contains { $0.text == action })
   }
 
+  @Test
+  func unavailableWidthPreservesPreviousCardSize() throws {
+    let view = MoreAppsView(configuration: .init(hidesWhenEmpty: false))
+    let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
+    let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
+    view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+    view.layoutIfNeeded()
+    let validSize = layout.itemSize
+    #expect(validSize.width > 200)
+    for width: CGFloat in [32, 16, 0] {
+      view.bounds.size.width = width
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      #expect(layout.itemSize == validSize)
+    }
+  }
+
   #if os(tvOS)
     @Test
     func focusedCardFitsZeroAndAsymmetricInsets() {
@@ -117,9 +134,11 @@ struct MoreAppsCardDesignTests {
       var background: MoreAppsFocusedBackgroundView? = MoreAppsFocusedBackgroundView()
       view.focusedBackgroundView = background
       #expect(title.showsBackdrop)
+      let hidden = AsyncTestSignal()
+      title.backdropDidHide = { hidden.signal() }
       background = nil
       #expect(view.focusedBackgroundView == nil)
-      for _ in 0..<100 where title.showsBackdrop { await Task.yield() }
+      await hidden.wait()
       #expect(!title.showsBackdrop)
       #expect(title.textColor == .label)
     }

@@ -22,7 +22,8 @@ public struct MoreAppsConfiguration: Equatable {
   /// The corner radius applied to each app card.
   public var cardCornerRadius: CGFloat
 
-  /// The horizontal spacing between cards.
+  /// Horizontal spacing in points, defaulting to 12 on iOS and 32 on tvOS.
+  /// On tvOS, spacing and the smaller horizontal inset limit focus scaling.
   public var cardSpacing: CGFloat
 
   /// Insets around the scrolling card content.
@@ -59,7 +60,8 @@ public struct MoreAppsConfiguration: Equatable {
   ///   - showsTitle: Whether the title is visible.
   ///   - hidesWhenEmpty: Whether the view hides when the filtered list is empty.
   ///   - cardCornerRadius: The card corner radius.
-  ///   - cardSpacing: The distance between cards.
+  ///   - cardSpacing: Horizontal gap in points (iOS: 12, tvOS: 32). On tvOS
+  ///     this gap and the smaller horizontal inset limit focus scaling.
   ///   - contentInsets: Insets around the horizontal list.
   ///   - maximumNumberOfItems: An optional result limit.
   ///   - showsSubtitle: Whether subtitles are visible.
