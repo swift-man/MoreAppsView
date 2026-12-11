@@ -46,7 +46,7 @@ public struct MoreAppsConfiguration: Equatable {
     }
   }
 
-  /// The SF Symbol shown while an icon is unavailable.
+  /// The SF Symbol shown during loading or when no initial is available.
   public var placeholderSystemImageName: String
 
   /// The action performed after someone selects an app card.
@@ -72,7 +72,7 @@ public struct MoreAppsConfiguration: Equatable {
     showsTitle: Bool = true,
     hidesWhenEmpty: Bool = true,
     cardCornerRadius: CGFloat = 16,
-    cardSpacing: CGFloat = 12,
+    cardSpacing: CGFloat = MoreAppsPlatform.current == .tvOS ? 32 : 12,
     contentInsets: NSDirectionalEdgeInsets = .init(
       top: 8,
       leading: 16,

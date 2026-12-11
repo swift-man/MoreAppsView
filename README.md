@@ -186,8 +186,10 @@ final class AppsViewController: UIViewController {
 }
 ```
 
-iPhone cards default to about 220 points wide and adapt for iPad and accessibility
-content sizes. Dynamic Type, semantic colors, VoiceOver, and touch highlighting
+iPhone cards use up to 340 points in compact layouts and 380 in regular layouts.
+At accessibility text sizes, the icon moves above the text and the app name
+can span four lines. Allow the row to grow vertically. Dynamic Type, semantic
+colors, VoiceOver, and touch highlighting
 are enabled by default. With `.platformPresentation`, a successful deep link
 opens the installed app; otherwise StoreKit displays Apple's App Store overlay
 in the view controller's active window scene. If the overlay cannot load, the
@@ -199,9 +201,10 @@ for a complete example.
 ## tvOS integration
 
 The UIKit setup is the same on tvOS. Only apps with a `.tvOS` destination are
-displayed. Cards are larger and use the Focus Engine, coordinated focus scaling,
-elevated z-order, additional clipping insets, and reduced animation when Reduce
-Motion is enabled.
+displayed. Cards are 600 points wide with 32 points between them by default.
+Focus adds a border and shadow; scaling adapts to tighter spacing and stops
+when Reduce Motion is enabled. Attaching a focused background also adds a
+dark gradient behind the white section title.
 
 ```swift
 final class TVAppsViewController: UIViewController {
@@ -387,6 +390,10 @@ them.
 `MoreAppsConfiguration` controls the title, title visibility, empty-state hiding,
 corner radius, card spacing, directional insets, result limit, subtitle visibility,
 trusted custom deep-link schemes, selection behavior, and placeholder SF Symbol.
+The symbol appears during loading. Missing or failed icons use the app's first
+non-whitespace character when available. Cards show an App Store caption when
+no permitted deep link exists and a valid store destination is available.
+An open action indicates an eligible link, not a verified installation.
 A `nil` title uses the package's English/Korean string catalog (`More Apps` /
 `다른 앱 둘러보기`). Supply `title` to override localization.
 

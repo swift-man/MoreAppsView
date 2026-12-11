@@ -53,7 +53,12 @@ final class MoreAppCardCell: UICollectionViewCell {
   private let subtitleLabel = UILabel()
   private let textStack = UIStackView()
   private let contentStack = UIStackView()
-  private var iconSizeConstraint: NSLayoutConstraint?
+  private let initialLabel = UILabel()
+  private let actionLabel = UILabel()
+  private lazy var stackedWidth = textStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor)
+  #if os(tvOS)
+    private var spacing: CGFloat = 0
+  #endif
   private var imageTask: Task<Void, Never>?
   private var representedAppID: MoreApp.ID?
 
@@ -77,6 +82,11 @@ final class MoreAppCardCell: UICollectionViewCell {
     imageTask = nil
     representedAppID = nil
     iconImageView.image = nil
+    initialLabel.text = nil
+    actionLabel.text = nil
+    #if os(tvOS)
+      applyFocus(false)
+    #endif
     nameLabel.text = nil
     subtitleLabel.text = nil
     contentView.alpha = 1
@@ -113,17 +123,22 @@ final class MoreAppCardCell: UICollectionViewCell {
       super.didUpdateFocus(in: context, with: coordinator)
 
       let isFocused = context.nextFocusedView === self
-      let reduceMotion = UIAccessibility.isReduceMotionEnabled
-      let scale: CGFloat = isFocused ? (reduceMotion ? 1.02 : 1.07) : 1
-
-      layer.zPosition = isFocused ? 1 : 0
       coordinator.addCoordinatedAnimations {
-        self.transform = CGAffineTransform(scaleX: scale, y: scale)
-        self.contentView.backgroundColor =
-          isFocused
-          ? Self.focusedBackgroundColor
-          : Self.cardBackgroundColor
+        self.applyFocus(isFocused)
       }
+    }
+
+    func applyFocus(_ focused: Bool) {
+      let scale =
+        focused
+        ? MoreAppsCardMetrics.focusScale(
+          spacing: spacing, reduceMotion: UIAccessibility.isReduceMotionEnabled
+        ) : 1
+      transform = CGAffineTransform(scaleX: scale, y: scale)
+      layer.zPosition = focused ? 1 : 0
+      layer.shadowOpacity = focused ? 0.42 : 0
+      contentView.layer.borderWidth = focused ? 4 : 0
+      contentView.backgroundColor = focused ? Self.focusedBackgroundColor : Self.cardBackgroundColor
     }
   #endif
 
@@ -136,6 +151,11 @@ final class MoreAppCardCell: UICollectionViewCell {
     imageTask?.cancel()
 
     contentView.layer.cornerRadius = configuration.cardCornerRadius
+    #if os(tvOS)
+      spacing = configuration.cardSpacing
+      applyFocus(isFocused)
+    #endif
+    updateLayout()
     nameLabel.text = app.name
     subtitleLabel.text = app.subtitle
     subtitleLabel.isHidden =
@@ -146,25 +166,41 @@ final class MoreAppCardCell: UICollectionViewCell {
       UIImage(
         systemName: configuration.placeholderSystemImageName
       ) ?? UIImage(systemName: "app")
+    initialLabel.text = app.name.first(where: { !$0.isWhitespace }).map { String($0).uppercased() }
+    initialLabel.isHidden = true
     iconImageView.image = placeholder
     iconImageView.tintColor = .secondaryLabel
 
-    #if os(iOS)
-      let presentsOptions =
-        configuration.selectionBehavior == .platformPresentation
-      let actionKey: String.LocalizationValue =
-        presentsOptions
-        ? "more_apps_open_or_view_action"
-        : "more_apps_open_action"
-      let hintKey: String.LocalizationValue =
-        presentsOptions
-        ? "more_apps_open_or_view_hint"
-        : "more_apps_open_hint"
-    #else
-      let actionKey: String.LocalizationValue = "more_apps_open_action"
-      let hintKey: String.LocalizationValue = "more_apps_open_hint"
-    #endif
+    let destination = app.destination(for: .current)
+    let canOpen =
+      MoreAppsURLPolicy.allowedDeepLink(
+        destination?.deepLinkURL, allowedCustomSchemes: configuration.allowedCustomDeepLinkSchemes
+      ) != nil
+    let hasStore = destination.flatMap { MoreAppsURLPolicy.allowedAppStoreURL($0.appStoreURL) } != nil
+    let actionKey: String.LocalizationValue
+    let hintKey: String.LocalizationValue
+    if !canOpen {
+      actionKey = hasStore ? "more_apps_store_action" : "more_apps_unavailable"
+      hintKey = hasStore ? "more_apps_store_hint" : "more_apps_unavailable"
+    } else {
+      #if os(iOS)
+        let presentsOptions =
+          configuration.selectionBehavior == .platformPresentation
+        actionKey =
+          presentsOptions
+          ? "more_apps_open_or_view_action"
+          : "more_apps_open_action"
+        hintKey =
+          presentsOptions
+          ? "more_apps_open_or_view_hint"
+          : "more_apps_open_hint"
+      #else
+        actionKey = "more_apps_open_action"
+        hintKey = "more_apps_open_hint"
+      #endif
+    }
     let action = String(localized: actionKey, bundle: .module)
+    actionLabel.text = action
     accessibilityLabel = [app.name, app.subtitle, action]
       .compactMap { $0 }
       .filter { !$0.isEmpty }
@@ -172,6 +208,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     accessibilityHint = String(localized: hintKey, bundle: .module)
 
     guard let iconURL = app.iconURL else {
+      showInitial()
       return
     }
 
@@ -186,12 +223,32 @@ final class MoreAppCardCell: UICollectionViewCell {
         self.iconImageView.image = image
         self.iconImageView.tintColor = nil
       } catch {
-        // The configured placeholder intentionally remains visible.
+        guard !Task.isCancelled, let self, self.representedAppID == appID else { return }
+        self.showInitial()
       }
     }
   }
 
+  private func showInitial() {
+    guard initialLabel.text != nil else { return }
+    iconImageView.image = nil
+    initialLabel.isHidden = false
+  }
+
+  private func updateLayout() {
+    let metrics = MoreAppsCardMetrics(
+      traits: traitCollection, availableWidth: bounds.width, showsSubtitle: !subtitleLabel.isHidden)
+    stackedWidth.isActive = false
+    contentStack.axis = metrics.stacked ? .vertical : .horizontal
+    contentStack.alignment = metrics.stacked ? .leading : .center
+    stackedWidth.isActive = metrics.stacked
+    nameLabel.numberOfLines = metrics.nameLines
+  }
+
   private func setUpViews() {
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: MoreAppCardCell, _) in
+      cell.updateLayout()
+    }
     isAccessibilityElement = true
     accessibilityTraits = [.button]
 
@@ -209,6 +266,21 @@ final class MoreAppCardCell: UICollectionViewCell {
     iconImageView.contentMode = .scaleAspectFill
     iconImageView.clipsToBounds = true
     iconImageView.backgroundColor = Self.iconBackgroundColor
+
+    initialLabel.translatesAutoresizingMaskIntoConstraints = false
+    initialLabel.font = .preferredFont(forTextStyle: .title1)
+    initialLabel.adjustsFontForContentSizeCategory = true
+    initialLabel.adjustsFontSizeToFitWidth = true
+    initialLabel.minimumScaleFactor = 0.2
+    initialLabel.textAlignment = .center
+    initialLabel.textColor = .secondaryLabel
+    iconImageView.addSubview(initialLabel)
+
+    actionLabel.font = .preferredFont(forTextStyle: .footnote)
+    actionLabel.adjustsFontForContentSizeCategory = true
+    actionLabel.textColor = .link
+    actionLabel.adjustsFontSizeToFitWidth = true
+    actionLabel.minimumScaleFactor = 0.75
 
     nameLabel.font = .preferredFont(forTextStyle: .headline)
     nameLabel.adjustsFontForContentSizeCategory = true
@@ -228,6 +300,9 @@ final class MoreAppCardCell: UICollectionViewCell {
     textStack.addArrangedSubview(nameLabel)
     textStack.addArrangedSubview(subtitleLabel)
 
+    textStack.setCustomSpacing(6, after: subtitleLabel)
+    textStack.addArrangedSubview(actionLabel)
+
     contentStack.translatesAutoresizingMaskIntoConstraints = false
     contentStack.axis = .horizontal
     contentStack.alignment = .center
@@ -237,19 +312,19 @@ final class MoreAppCardCell: UICollectionViewCell {
     contentView.addSubview(contentStack)
 
     #if os(tvOS)
-      let iconSize: CGFloat = 96
+      layer.shadowRadius = 14
+      layer.shadowOffset = CGSize(width: 0, height: 7)
+      contentView.layer.borderColor = UIColor.systemBlue.cgColor
       iconImageView.layer.cornerRadius = 22
     #else
-      let iconSize: CGFloat = 64
       iconImageView.layer.cornerRadius = 14
     #endif
 
-    let iconSizeConstraint = iconImageView.widthAnchor.constraint(
-      equalToConstant: iconSize
-    )
-    self.iconSizeConstraint = iconSizeConstraint
-
     NSLayoutConstraint.activate([
+      initialLabel.centerXAnchor.constraint(equalTo: iconImageView.centerXAnchor),
+      initialLabel.centerYAnchor.constraint(equalTo: iconImageView.centerYAnchor),
+      initialLabel.widthAnchor.constraint(equalTo: iconImageView.widthAnchor, multiplier: 0.75),
+      initialLabel.heightAnchor.constraint(equalTo: initialLabel.widthAnchor),
       contentStack.leadingAnchor.constraint(
         equalTo: contentView.layoutMarginsGuide.leadingAnchor
       ),
@@ -265,7 +340,7 @@ final class MoreAppCardCell: UICollectionViewCell {
       contentStack.centerYAnchor.constraint(
         equalTo: contentView.layoutMarginsGuide.centerYAnchor
       ),
-      iconSizeConstraint,
+      iconImageView.widthAnchor.constraint(equalToConstant: MoreAppsCardMetrics.iconSize),
       iconImageView.heightAnchor.constraint(equalTo: iconImageView.widthAnchor),
     ])
   }

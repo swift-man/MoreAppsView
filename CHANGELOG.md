@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Widen app cards, stack content at iOS accessibility sizes, and show
+  destination-aware captions and app initials for missing icons.
+- Improve tvOS title contrast over artwork and distinguish focus with a
+  border, shadow, and spacing-aware scaling that respects Reduce Motion.
+
 ## [0.2.5] - 2026-10-02
 
 ### Added

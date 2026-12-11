@@ -39,6 +39,7 @@ public final class MoreAppsView: UIView {
   public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
     didSet {
       guard oldValue !== focusedBackgroundView else { return }
+      titleLabel.showsBackdrop = focusedBackgroundView != nil
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
       focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID)
       renderFocusedBackground(
@@ -53,7 +54,7 @@ public final class MoreAppsView: UIView {
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
   private let collectionView: UICollectionView
-  private let titleLabel = UILabel()
+  private let titleLabel = MoreAppsTitleLabel()
   private let store: StoreOf<MoreAppsFeature>
   private let focusedBackgroundOwnerID = UUID()
   private var dataSource: UICollectionViewDiffableDataSource<Section, MoreApp.ID>!
@@ -490,39 +491,12 @@ public final class MoreAppsView: UIView {
   }
 
   private func updateLayoutMetrics() {
-    #if os(tvOS)
-      let cardWidth: CGFloat = 420
-      let baseCardHeight: CGFloat = 168
-      let iconSize: CGFloat = 96
-      let focusPadding: CGFloat = UIAccessibility.isReduceMotionEnabled ? 8 : 16
-    #else
-      let accessibilitySize = traitCollection.preferredContentSizeCategory
-        .isAccessibilityCategory
-      let regularWidth = traitCollection.horizontalSizeClass == .regular
-      let cardWidth: CGFloat = accessibilitySize ? 300 : (regularWidth ? 260 : 220)
-      let baseCardHeight: CGFloat = accessibilitySize ? 152 : 112
-      let iconSize: CGFloat = 64
-      let focusPadding: CGFloat = 0
-    #endif
-
-    let nameHeight =
-      UIFont.preferredFont(
-        forTextStyle: .headline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2
-    let subtitleHeight =
-      configuration.showsSubtitle
-      ? UIFont.preferredFont(
-        forTextStyle: .subheadline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2 + 3
-      : 0
-    let contentHeight = max(iconSize, nameHeight + subtitleHeight) + 28
-    let cardSize = CGSize(
-      width: cardWidth,
-      height: max(baseCardHeight, ceil(contentHeight))
-    )
-
+    let cardSize = MoreAppsCardMetrics(
+      traits: traitCollection,
+      availableWidth: bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing,
+      showsSubtitle: configuration.showsSubtitle
+    ).size
+    let focusPadding = MoreAppsCardMetrics.focusPadding
     let direction = effectiveUserInterfaceLayoutDirection
     let left =
       direction == .rightToLeft
