@@ -1,0 +1,97 @@
+//
+//  MoreAppsCardMetrics.swift
+//  MoreAppsKit
+//
+//  Created by SwiftMan on 12/12/26.
+//  Copyright © 2026 MoreAppsKit. All rights reserved.
+//
+
+import UIKit
+
+@MainActor
+struct MoreAppsCardMetrics {
+  static let contentInset: CGFloat = 14
+  // In the stacked layout, the icon and text share the same column.
+  static var minimumWidth: CGFloat { iconSize + 2 * contentInset }
+  let stacked: Bool
+  let nameLines: Int
+  let subtitleLines: Int
+  let size: CGSize
+  #if os(tvOS)
+    static let iconSize: CGFloat = 96
+    static let focusPadding: CGFloat = 20
+    static let maximumWidth: CGFloat = 600
+
+    static func focusScale(width: CGFloat, spacing: CGFloat, edgeInset: CGFloat, reduceMotion: Bool) -> CGFloat {
+      guard !reduceMotion, width > 0 else { return 1 }
+      // Centered scaling consumes half the extra width on each side.
+      let growth = max(0, min(spacing - 2, 2 * edgeInset))
+      return 1 + min(0.05, growth / width)
+    }
+  #else
+    static let iconSize: CGFloat = 56
+    static let focusPadding: CGFloat = 0
+  #endif
+
+  static func stacksContent(width: CGFloat, traits: UITraitCollection) -> Bool {
+    #if os(tvOS)
+      return width < 360
+    #else
+      return traits.preferredContentSizeCategory.isAccessibilityCategory || width < 220
+    #endif
+  }
+
+  init(traits: UITraitCollection, availableWidth: CGFloat, showsSubtitle: Bool) {
+    #if os(tvOS)
+      let limit = Self.maximumWidth
+    #else
+      let accessibility = traits.preferredContentSizeCategory.isAccessibilityCategory
+      let limit: CGFloat = accessibility ? 480 : (traits.horizontalSizeClass == .regular ? 380 : 340)
+    #endif
+    let width = min(limit, max(1, availableWidth))
+    stacked = Self.stacksContent(width: width, traits: traits)
+    nameLines = stacked ? 4 : 2
+    subtitleLines = stacked ? 3 : 2
+
+    func height(_ style: UIFont.TextStyle) -> CGFloat {
+      ceil(UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).lineHeight)
+    }
+
+    let subtitle = showsSubtitle ? CGFloat(subtitleLines) * height(.subheadline) + 3 : 0
+    let textWidth = max(1, width - 2 * Self.contentInset - (stacked ? 0 : Self.iconSize + 12))
+    let action = Self.actionHeight(width: textWidth, traits: traits)
+    let text = CGFloat(nameLines) * height(.headline) + subtitle + 6 + action
+    let content = stacked ? Self.iconSize + 12 + text : max(Self.iconSize, text)
+    size = CGSize(width: width, height: content + 2 * Self.contentInset)
+  }
+
+  // Keep only the latest measurement so animated widths cannot grow the cache.
+  private static var lastActionMeasurement: (width: CGFloat, font: UIFont, height: CGFloat)?
+
+  // All cards in a row share one height, even when their destinations differ.
+  static func actionHeight(width: CGFloat, traits: UITraitCollection) -> CGFloat {
+    let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+    if let lastActionMeasurement, lastActionMeasurement.width == width, lastActionMeasurement.font == font {
+      return lastActionMeasurement.height
+    }
+    let commonKeys: [String.LocalizationValue] = [
+      "more_apps_open_action", "more_apps_store_action", "more_apps_unavailable",
+    ]
+    #if os(iOS)
+      let keys = commonKeys + ["more_apps_open_or_view_action"]
+    #else
+      let keys = commonKeys
+    #endif
+    let label = UILabel()
+    label.font = font
+    label.numberOfLines = 0
+    label.lineBreakMode = .byWordWrapping
+    let constraint = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+    let measured = keys.reduce(ceil(font.lineHeight)) { height, key in
+      label.text = String(localized: key, bundle: .module)
+      return max(height, ceil(label.sizeThatFits(constraint).height))
+    }
+    lastActionMeasurement = (width, font, measured)
+    return measured
+  }
+}

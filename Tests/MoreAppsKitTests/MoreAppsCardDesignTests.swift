@@ -1,0 +1,321 @@
+//
+//  MoreAppsCardDesignTests.swift
+//  MoreAppsKit
+//
+//  Created by SwiftMan on 12/12/26.
+//  Copyright © 2026 MoreAppsKit. All rights reserved.
+//
+
+import MoreAppsKit
+import MoreAppsNetworking
+import Testing
+import UIKit
+
+@testable import MoreAppsKitCore
+
+@MainActor
+struct MoreAppsCardDesignTests {
+  private func labels(in view: UIView) -> [UILabel] {
+    if let label = view as? UILabel { return [label] }
+    return view.subviews.flatMap { labels(in: $0) }
+  }
+
+  @Test
+  func storeOnlyCardShowsInitialAndSameActionForVoiceOver() throws {
+    let cell = MoreAppCardCell(frame: .zero)
+    cell.configure(
+      with: TestFixtures.app(id: "한글", platforms: [.current]),
+      configuration: .default,
+      imageLoader: MoreAppsImageLoader.shared
+    )
+    let visible = labels(in: cell).filter { !$0.isHidden }
+    let initial = try #require(visible.first { $0.text == "한" })
+    #expect(visible.contains { $0.text == "App Store" })
+    #expect(cell.accessibilityLabel?.contains("App Store") == true)
+    cell.prepareForReuse()
+    #expect(initial.text == nil)
+  }
+
+  @Test
+  func unavailableAndDeepLinkOnlyCardsDoNotAdvertiseTheStore() throws {
+    let cell = MoreAppCardCell(frame: .zero)
+    let app = TestFixtures.app(
+      platforms: [.current], appStoreURL: try #require(URL(string: "https://example.org"))
+    )
+    cell.configure(with: app, configuration: .default, imageLoader: MoreAppsImageLoader.shared)
+    #expect(cell.accessibilityTraits.contains(.notEnabled))
+    #expect(cell.accessibilityHint == nil)
+    cell.configure(
+      with: app,
+      configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
+      imageLoader: MoreAppsImageLoader.shared
+    )
+    #expect(!cell.accessibilityTraits.contains(.notEnabled))
+    #expect(cell.accessibilityHint == String(localized: "more_apps_app_only_hint", bundle: .module))
+    let action = String(localized: "more_apps_open_action", bundle: .module)
+    #expect(labels(in: cell).contains { $0.text == action })
+  }
+
+  @Test
+  func unavailableWidthPreservesPreviousCardSize() async throws {
+    let view = MoreAppsView(configuration: .init(showsTitle: false))
+    let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
+    let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
+    view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+    let applied = AsyncTestSignal()
+    view.snapshotDidApply = { applied.signal() }
+    view.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    view.layoutIfNeeded()
+    let validSize = layout.itemSize
+    #expect(validSize.width > 200)
+    #expect(!collection.isHidden)
+    try #require(collection.numberOfSections == 1)
+    #expect(collection.numberOfItems(inSection: 0) == 1)
+    let minimumHostWidth = MoreAppsCardMetrics.minimumWidth + 32
+    for width: CGFloat in [minimumHostWidth - 1, 60, 32, 16, 0] {
+      view.bounds.size.width = width
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      #expect(layout.itemSize == validSize)
+      #expect(collection.isHidden)
+    }
+    view.bounds.size.width = minimumHostWidth
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    #expect(!collection.isHidden)
+    #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
+    #expect(collection.numberOfItems(inSection: 0) == 1)
+  }
+
+  enum IconError: CaseIterable, Sendable {
+    case cancellation, urlCancellation, serverFailure
+  }
+
+  @Test(arguments: IconError.allCases)
+  func iconFallbackDistinguishesCancellationFromFailure(error: IconError) async throws {
+    let loader = FailingIconLoader(error: error)
+    let cell = MoreAppCardCell(frame: .zero)
+    let app = MoreApp(
+      id: "icon", bundleIdentifier: "com.example.icon", name: "Sample",
+      iconURL: URL(string: "https://example.com/icon.png"),
+      destinations: TestFixtures.app(platforms: [.current]).destinations, sortOrder: 0
+    )
+    cell.configure(with: app, configuration: .default, imageLoader: loader)
+    let initial = try #require(labels(in: cell).first { $0.text == "S" })
+    await loader.finished.wait()
+    let cancelled = error != .serverFailure
+    #expect(initial.isHidden == cancelled)
+    let icon = try #require(initial.superview as? UIImageView)
+    #expect((icon.image != nil) == cancelled)
+  }
+
+  private final class FailingIconLoader: MoreAppsImageLoading {
+    let finished = AsyncTestSignal()
+    let error: IconError
+
+    init(error: IconError) { self.error = error }
+
+    func image(for url: URL) async throws -> UIImage {
+      defer { finished.signal() }
+      switch error {
+      case .cancellation: throw CancellationError()
+      case .urlCancellation: throw URLError(.cancelled)
+      case .serverFailure: throw URLError(.badServerResponse)
+      }
+    }
+
+    func image(for url: URL, maximumPixelSize: Int) async throws -> UIImage {
+      try await image(for: url)
+    }
+  }
+
+  #if os(tvOS)
+    @Test
+    func titleBackdropFitsHostBounds() throws {
+      let host = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
+      let title = MoreAppsTitleLabel()
+      title.translatesAutoresizingMaskIntoConstraints = false
+      host.addSubview(title)
+      title.showsBackdrop = true
+      let backdrop = try #require(host.subviews.first { $0 !== title })
+      let left = title.leftAnchor.constraint(equalTo: host.leftAnchor)
+      let right = title.rightAnchor.constraint(equalTo: host.rightAnchor)
+      let top = title.topAnchor.constraint(equalTo: host.topAnchor)
+      NSLayoutConstraint.activate([
+        left, right, top,
+        title.heightAnchor.constraint(equalToConstant: 48),
+      ])
+      for (start, end, offset) in [(0, 0, 0), (4, 32, 16), (32, 4, 32)] {
+        left.constant = CGFloat(start)
+        right.constant = -CGFloat(end)
+        top.constant = CGFloat(offset)
+        host.layoutIfNeeded()
+        #expect(backdrop.frame.minX == max(0, title.frame.minX - 16))
+        #expect(backdrop.frame.maxX == min(host.bounds.width, title.frame.maxX + 16))
+        #expect(backdrop.frame.minY == max(0, title.frame.minY - 6))
+        #expect(backdrop.frame.maxY == min(host.bounds.height, title.frame.maxY + 6))
+      }
+    }
+
+    @Test
+    func focusedCardFitsZeroAndAsymmetricInsets() {
+      for (leading, trailing) in [(0, 0), (4, 16), (16, 4)] {
+        let insets = NSDirectionalEdgeInsets(
+          top: 8, leading: CGFloat(leading), bottom: 8, trailing: CGFloat(trailing)
+        )
+        let metrics = MoreAppsCardMetrics(
+          traits: UITraitCollection(), availableWidth: 500 - insets.leading - insets.trailing,
+          showsSubtitle: true
+        )
+        let cell = MoreAppCardCell(
+          frame: CGRect(origin: CGPoint(x: insets.leading, y: 0), size: metrics.size)
+        )
+        cell.configure(
+          with: TestFixtures.app(platforms: [.tvOS]), configuration: .init(contentInsets: insets),
+          imageLoader: MoreAppsImageLoader.shared
+        )
+        cell.applyFocus(true, reduceMotion: false)
+        let growth = cell.bounds.width * (cell.transform.a - 1) / 2
+        #expect(growth <= insets.leading + 0.001)
+        #expect(growth <= insets.trailing + 0.001)
+        #expect(cell.contentView.layer.borderWidth > 0)
+        #expect((cell.transform == .identity) == (leading == 0))
+      }
+    }
+
+    @Test
+    func focusFitsCustomSpacingAndResetsForReuse() {
+      for gap: CGFloat in [0, 12, 28, MoreAppsConfiguration.default.cardSpacing] {
+        let scale = MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, edgeInset: 16, reduceMotion: false)
+        #expect((scale - 1) * 468 <= gap)
+        #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: gap, edgeInset: 16, reduceMotion: true) == 1)
+      }
+      let metrics = MoreAppsCardMetrics(
+        traits: UITraitCollection(), availableWidth: 500 - 32, showsSubtitle: true
+      )
+      #expect(metrics.size.width == 468)
+      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, edgeInset: 16, reduceMotion: false) == 1.05)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
+      cell.configure(
+        with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
+        imageLoader: MoreAppsImageLoader.shared
+      )
+      cell.applyFocus(true, reduceMotion: false)
+      #expect(cell.transform != .identity)
+      #expect(cell.contentView.layer.borderWidth > 0)
+      #expect(cell.layer.shadowOpacity > 0)
+      cell.prepareForReuse()
+      #expect(cell.contentView.layer.borderWidth == 0)
+      #expect(cell.layer.shadowOpacity == 0)
+      #expect(cell.transform == .identity)
+    }
+
+    @Test
+    func releasedBackgroundRestoresTitleWithoutExplicitDetach() async throws {
+      let view = MoreAppsView()
+      let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      var background: MoreAppsFocusedBackgroundView? = MoreAppsFocusedBackgroundView()
+      view.focusedBackgroundView = background
+      #expect(title.showsBackdrop)
+      let hidden = AsyncTestSignal()
+      title.backdropDidHide = { hidden.signal() }
+      background = nil
+      #expect(view.focusedBackgroundView == nil)
+      await hidden.wait()
+      #expect(!title.showsBackdrop)
+      #expect(title.textColor == .label)
+    }
+
+    @Test
+    func backdropFollowsBackgroundAttachment() throws {
+      let view = MoreAppsView()
+      let background = MoreAppsFocusedBackgroundView()
+      let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      view.focusedBackgroundView = background
+      #expect(title.showsBackdrop)
+      #expect(title.textColor == .white)
+      view.focusedBackgroundView = nil
+      #expect(!title.showsBackdrop)
+      #expect(title.textColor == .label)
+    }
+  #else
+    @Test
+    func actionHeightTracksDynamicTypeAtFixedWidth() {
+      let standard = UITraitCollection(preferredContentSizeCategory: .large)
+      let large = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+      let initial = MoreAppsCardMetrics.actionHeight(width: 120, traits: standard)
+      #expect(MoreAppsCardMetrics.actionHeight(width: 120, traits: large) > initial)
+      #expect(MoreAppsCardMetrics.actionHeight(width: 120, traits: standard) == initial)
+    }
+
+    @Test
+    func narrowAccessibilityCardFitsMultilineAction() throws {
+      let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+      let metrics = MoreAppsCardMetrics(traits: traits, availableWidth: 180 - 32, showsSubtitle: true)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
+      cell.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+      cell.updateTraitsIfNeeded()
+      cell.configure(
+        with: TestFixtures.app(),
+        configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
+        imageLoader: MoreAppsImageLoader.shared
+      )
+      let caption = String(localized: "more_apps_open_or_view_action", bundle: .module)
+      let action = try #require(labels(in: cell).first { $0.text == caption })
+      #expect(action.numberOfLines == 0)
+      cell.setNeedsLayout()
+      cell.layoutIfNeeded()
+      #expect(action.bounds.width == 120)
+      let fittingSize = action.sizeThatFits(
+        CGSize(width: action.bounds.width, height: .greatestFiniteMagnitude)
+      )
+      #expect(action.bounds.height >= fittingSize.height)
+      let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+      let required = MoreAppsCardMetrics.actionHeight(width: 120, traits: traits)
+      #expect(required > ceil(font.lineHeight))
+      #expect(
+        metrics.size.height >= 28 + 56 + 12 + required + 4
+          * ceil(UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).lineHeight) + 3
+          * ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight))
+    }
+
+    @Test
+    func narrowCardFitsInsetsAndAdaptsWhenResized() throws {
+      let metrics = MoreAppsCardMetrics(
+        traits: UITraitCollection(preferredContentSizeCategory: .large),
+        availableWidth: 180 - 32, showsSubtitle: true
+      )
+      #expect(metrics.size.width == 148)
+      #expect(metrics.stacked)
+      let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
+      cell.configure(
+        with: TestFixtures.app(), configuration: .default, imageLoader: MoreAppsImageLoader.shared
+      )
+      let stack = try #require(cell.contentView.subviews.compactMap { $0 as? UIStackView }.first)
+      #expect(stack.axis == .vertical)
+      cell.bounds.size.width = 340
+      cell.setNeedsLayout()
+      cell.layoutIfNeeded()
+      #expect(stack.axis == .horizontal)
+    }
+
+    @Test
+    func accessibilityLayoutUsesAvailableWidthAndMoreTitleLines() {
+      let standard = MoreAppsCardMetrics(
+        traits: UITraitCollection(preferredContentSizeCategory: .large),
+        availableWidth: 358, showsSubtitle: true
+      )
+      let large = MoreAppsCardMetrics(
+        traits: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge),
+        availableWidth: 358, showsSubtitle: true
+      )
+      #expect(!standard.stacked)
+      #expect(large.stacked)
+      #expect(large.nameLines > standard.nameLines)
+      #expect(large.subtitleLines == 3)
+      #expect(large.size.width == 358)
+      #expect(large.size.height > standard.size.height)
+    }
+  #endif
+}

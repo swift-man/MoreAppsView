@@ -186,8 +186,13 @@ final class AppsViewController: UIViewController {
 }
 ```
 
-iPhone cards default to about 220 points wide and adapt for iPad and accessibility
-content sizes. Dynamic Type, semantic colors, VoiceOver, and touch highlighting
+At standard text sizes, iOS cards use up to 340 points in compact layouts and
+380 in regular layouts. Accessibility sizes use up to 480 points. Cards fit
+the available width after insets. At accessibility sizes or below 220 points
+of available width, the icon moves above the text and the app name
+can span four lines, with up to three lines for the subtitle. Allow the row
+to grow vertically. Dynamic Type, semantic
+colors, VoiceOver, and touch highlighting
 are enabled by default. With `.platformPresentation`, a successful deep link
 opens the installed app; otherwise StoreKit displays Apple's App Store overlay
 in the view controller's active window scene. If the overlay cannot load, the
@@ -199,9 +204,13 @@ for a complete example.
 ## tvOS integration
 
 The UIKit setup is the same on tvOS. Only apps with a `.tvOS` destination are
-displayed. Cards are larger and use the Focus Engine, coordinated focus scaling,
-elevated z-order, additional clipping insets, and reduced animation when Reduce
-Motion is enabled.
+displayed. Cards fit the available width up to 600 points, with 32 points
+between them by default. Below 360 points of card width, the icon moves
+above the text. Action captions wrap at narrow widths.
+Focus adds a border and shadow. Scaling respects both card spacing and the
+smaller horizontal inset. It stops when either inset is zero or Reduce Motion
+is enabled. Attaching a focused background also adds a
+dark gradient behind the white section title.
 
 ```swift
 final class TVAppsViewController: UIViewController {
@@ -387,6 +396,13 @@ them.
 `MoreAppsConfiguration` controls the title, title visibility, empty-state hiding,
 corner radius, card spacing, directional insets, result limit, subtitle visibility,
 trusted custom deep-link schemes, selection behavior, and placeholder SF Symbol.
+The card row hides when the space after horizontal insets cannot fit the
+icon and its margins (84 pt on iOS, 124 pt on tvOS). It reappears when space
+is available. The symbol remains during loading or after cancellation.
+Missing or failed icons use the app's first
+non-whitespace character when available. Cards show an App Store caption when
+no permitted deep link exists and a valid store destination is available.
+An open action indicates an eligible link, not a verified installation.
 A `nil` title uses the package's English/Korean string catalog (`More Apps` /
 `다른 앱 둘러보기`). Supply `title` to override localization.
 

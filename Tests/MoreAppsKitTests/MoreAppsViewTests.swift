@@ -390,7 +390,7 @@ struct MoreAppsViewTests {
   func testCardExposesCombinedAccessibilityAction() {
     let cell = MoreAppCardCell(frame: .zero)
     cell.configure(
-      with: TestFixtures.app(),
+      with: TestFixtures.app(platforms: [.current]),
       configuration: .default,
       imageLoader: MoreAppsImageLoader.shared
     )
@@ -406,8 +406,8 @@ struct MoreAppsViewTests {
   func testPlatformPresentationCardDescribesItsPlatformBehavior() {
     let cell = MoreAppCardCell(frame: .zero)
     cell.configure(
-      with: TestFixtures.app(),
-      configuration: .init(selectionBehavior: .platformPresentation),
+      with: TestFixtures.app(platforms: [.current]),
+      configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
       imageLoader: MoreAppsImageLoader.shared
     )
 

@@ -38,9 +38,13 @@ public final class MoreAppsView: UIView {
   /// instances; ownership is exclusive and the most recent assignment wins.
   public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
     didSet {
+      titleLabel.showsBackdrop = focusedBackgroundView != nil
       guard oldValue !== focusedBackgroundView else { return }
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
-      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID)
+      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) { [weak self] in
+        guard let self, self.focusedBackgroundView == nil else { return }
+        self.titleLabel.showsBackdrop = false
+      }
       renderFocusedBackground(
         appID: store.focusedAppID,
         imageURL: store.focusedBackgroundImageURL,
@@ -53,7 +57,7 @@ public final class MoreAppsView: UIView {
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
   private let collectionView: UICollectionView
-  private let titleLabel = UILabel()
+  private let titleLabel = MoreAppsTitleLabel()
   private let store: StoreOf<MoreAppsFeature>
   private let focusedBackgroundOwnerID = UUID()
   private var dataSource: UICollectionViewDiffableDataSource<Section, MoreApp.ID>!
@@ -61,6 +65,7 @@ public final class MoreAppsView: UIView {
   private var currentApps: [MoreApp.ID: MoreApp] = [:]
   private var currentOrderedApps: [MoreApp] = []
   private var hasAppliedSnapshot = false
+  var snapshotDidApply: (() -> Void)?
   private var eventDeliveryTask: Task<Void, Never>?
   private var collectionHeightConstraint: NSLayoutConstraint!
   private var titleLeadingConstraint: NSLayoutConstraint!
@@ -268,7 +273,11 @@ public final class MoreAppsView: UIView {
     collectionView.backgroundColor = .clear
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.alwaysBounceHorizontal = true
-    collectionView.clipsToBounds = false
+    #if os(tvOS)
+      collectionView.clipsToBounds = false
+    #else
+      collectionView.clipsToBounds = true
+    #endif
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.delegate = self
     collectionView.register(
@@ -398,7 +407,9 @@ public final class MoreAppsView: UIView {
     dataSource.apply(
       snapshot,
       animatingDifferences: hasAppliedSnapshot
-    )
+    ) { [weak self] in
+      self?.snapshotDidApply?()
+    }
     hasAppliedSnapshot = true
   }
 
@@ -490,39 +501,17 @@ public final class MoreAppsView: UIView {
   }
 
   private func updateLayoutMetrics() {
-    #if os(tvOS)
-      let cardWidth: CGFloat = 420
-      let baseCardHeight: CGFloat = 168
-      let iconSize: CGFloat = 96
-      let focusPadding: CGFloat = UIAccessibility.isReduceMotionEnabled ? 8 : 16
-    #else
-      let accessibilitySize = traitCollection.preferredContentSizeCategory
-        .isAccessibilityCategory
-      let regularWidth = traitCollection.horizontalSizeClass == .regular
-      let cardWidth: CGFloat = accessibilitySize ? 300 : (regularWidth ? 260 : 220)
-      let baseCardHeight: CGFloat = accessibilitySize ? 152 : 112
-      let iconSize: CGFloat = 64
-      let focusPadding: CGFloat = 0
-    #endif
-
-    let nameHeight =
-      UIFont.preferredFont(
-        forTextStyle: .headline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2
-    let subtitleHeight =
-      configuration.showsSubtitle
-      ? UIFont.preferredFont(
-        forTextStyle: .subheadline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2 + 3
-      : 0
-    let contentHeight = max(iconSize, nameHeight + subtitleHeight) + 28
-    let cardSize = CGSize(
-      width: cardWidth,
-      height: max(baseCardHeight, ceil(contentHeight))
-    )
-
+    let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
+    guard availableWidth >= MoreAppsCardMetrics.minimumWidth else {
+      collectionView.isHidden = true
+      return
+    }
+    let cardSize = MoreAppsCardMetrics(
+      traits: traitCollection,
+      availableWidth: availableWidth,
+      showsSubtitle: configuration.showsSubtitle
+    ).size
+    let focusPadding = MoreAppsCardMetrics.focusPadding
     let direction = effectiveUserInterfaceLayoutDirection
     let left =
       direction == .rightToLeft
@@ -544,6 +533,7 @@ public final class MoreAppsView: UIView {
       cardSize.height
       + flowLayout.sectionInset.top
       + flowLayout.sectionInset.bottom
+    collectionView.isHidden = false
   }
 }
 

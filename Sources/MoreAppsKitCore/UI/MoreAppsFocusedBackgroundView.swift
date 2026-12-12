@@ -60,6 +60,7 @@ public final class MoreAppsFocusedBackgroundView: UIView {
   private var renderedAppID: MoreApp.ID?
   private var requestGeneration: UInt = 0
   private var ownerID: UUID?
+  private var onRelease: (@MainActor @Sendable () -> Void)?
 
   var imageRequestDidStart: (() -> Void)?
   var imageRequestDidFinish: (() -> Void)?
@@ -155,6 +156,9 @@ public final class MoreAppsFocusedBackgroundView: UIView {
 
   deinit {
     imageTask?.cancel()
+    if let onRelease {
+      Task { @MainActor in onRelease() }
+    }
   }
 
   func display(
@@ -238,8 +242,9 @@ public final class MoreAppsFocusedBackgroundView: UIView {
     imageRequestDidStart?()
   }
 
-  func attach(ownerID: UUID) {
+  func attach(ownerID: UUID, onRelease: (@MainActor @Sendable () -> Void)? = nil) {
     self.ownerID = ownerID
+    self.onRelease = onRelease
   }
 
   func detach(ownerID: UUID) {
@@ -248,6 +253,7 @@ public final class MoreAppsFocusedBackgroundView: UIView {
       return
     }
     self.ownerID = nil
+    onRelease = nil
     display(appID: nil, imageURL: nil, animated: false)
     ownerDetachmentDidFinish?(true)
   }
