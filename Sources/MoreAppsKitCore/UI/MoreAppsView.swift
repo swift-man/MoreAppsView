@@ -65,6 +65,7 @@ public final class MoreAppsView: UIView {
   private var currentApps: [MoreApp.ID: MoreApp] = [:]
   private var currentOrderedApps: [MoreApp] = []
   private var hasAppliedSnapshot = false
+  var snapshotDidApply: (() -> Void)?
   private var eventDeliveryTask: Task<Void, Never>?
   private var collectionHeightConstraint: NSLayoutConstraint!
   private var titleLeadingConstraint: NSLayoutConstraint!
@@ -406,7 +407,9 @@ public final class MoreAppsView: UIView {
     dataSource.apply(
       snapshot,
       animatingDifferences: hasAppliedSnapshot
-    )
+    ) { [weak self] in
+      self?.snapshotDidApply?()
+    }
     hasAppliedSnapshot = true
   }
 

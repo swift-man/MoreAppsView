@@ -62,13 +62,10 @@ struct MoreAppsCardDesignTests {
     let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
     let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
     view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
-    let visible = AsyncTestSignal()
-    let observation = view.observe(\.isHidden, options: [.new]) { _, change in
-      if change.newValue == false { visible.signal() }
-    }
-    defer { observation.invalidate() }
+    let applied = AsyncTestSignal()
+    view.snapshotDidApply = { applied.signal() }
     view.setApps([TestFixtures.app(platforms: [.current])])
-    await visible.wait()
+    await applied.wait()
     view.layoutIfNeeded()
     let validSize = layout.itemSize
     #expect(validSize.width > 200)
@@ -91,9 +88,13 @@ struct MoreAppsCardDesignTests {
     #expect(collection.numberOfItems(inSection: 0) == 1)
   }
 
-  @Test(arguments: [true, false])
-  func iconFallbackDistinguishesCancellationFromFailure(cancelled: Bool) async throws {
-    let loader = FailingIconLoader(cancelled: cancelled)
+  enum IconError: CaseIterable, Sendable {
+    case cancellation, urlCancellation, serverFailure
+  }
+
+  @Test(arguments: IconError.allCases)
+  func iconFallbackDistinguishesCancellationFromFailure(error: IconError) async throws {
+    let loader = FailingIconLoader(error: error)
     let cell = MoreAppCardCell(frame: .zero)
     let app = MoreApp(
       id: "icon", bundleIdentifier: "com.example.icon", name: "Sample",
@@ -103,6 +104,7 @@ struct MoreAppsCardDesignTests {
     cell.configure(with: app, configuration: .default, imageLoader: loader)
     let initial = try #require(labels(in: cell).first { $0.text == "S" })
     await loader.finished.wait()
+    let cancelled = error != .serverFailure
     #expect(initial.isHidden == cancelled)
     let icon = try #require(initial.superview as? UIImageView)
     #expect((icon.image != nil) == cancelled)
@@ -110,14 +112,17 @@ struct MoreAppsCardDesignTests {
 
   private final class FailingIconLoader: MoreAppsImageLoading {
     let finished = AsyncTestSignal()
-    let cancelled: Bool
+    let error: IconError
 
-    init(cancelled: Bool) { self.cancelled = cancelled }
+    init(error: IconError) { self.error = error }
 
     func image(for url: URL) async throws -> UIImage {
       defer { finished.signal() }
-      if cancelled { throw CancellationError() }
-      throw URLError(.badServerResponse)
+      switch error {
+      case .cancellation: throw CancellationError()
+      case .urlCancellation: throw URLError(.cancelled)
+      case .serverFailure: throw URLError(.badServerResponse)
+      }
     }
 
     func image(for url: URL, maximumPixelSize: Int) async throws -> UIImage {

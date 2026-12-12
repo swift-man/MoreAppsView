@@ -238,6 +238,9 @@ final class MoreAppCardCell: UICollectionViewCell {
       } catch is CancellationError {
         // Cache invalidation cancels the loader without cancelling this task.
         return
+      } catch let error as URLError where error.code == .cancelled {
+        // Injected loaders may forward URLSession cancellation directly.
+        return
       } catch {
         guard !Task.isCancelled, let self, self.representedAppID == appID else { return }
         self.showInitial()

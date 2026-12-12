@@ -74,10 +74,14 @@ struct MoreAppsCardMetrics {
     if let lastActionMeasurement, lastActionMeasurement.width == width, lastActionMeasurement.font == font {
       return lastActionMeasurement.height
     }
-    let keys: [String.LocalizationValue] = [
-      "more_apps_open_action", "more_apps_open_or_view_action",
-      "more_apps_store_action", "more_apps_unavailable",
+    let commonKeys: [String.LocalizationValue] = [
+      "more_apps_open_action", "more_apps_store_action", "more_apps_unavailable",
     ]
+    #if os(iOS)
+      let keys = commonKeys + ["more_apps_open_or_view_action"]
+    #else
+      let keys = commonKeys
+    #endif
     let label = UILabel()
     label.font = font
     label.numberOfLines = 0
