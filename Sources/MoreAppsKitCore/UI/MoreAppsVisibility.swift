@@ -8,7 +8,7 @@
 
 import UIKit
 
-/// Tracks host scrolling without taking ownership of a host's scroll delegate.
+/// Tracks host visibility without taking ownership of a host's scroll delegate.
 @MainActor
 final class MoreAppsVisibility {
   private var observations: [NSKeyValueObservation] = []
@@ -16,8 +16,18 @@ final class MoreAppsVisibility {
   func observeHosts(of row: UIView, changed: @escaping @MainActor () -> Void) {
     observations.removeAll()
     guard row.window != nil else { return }
-    var ancestor = row.superview
+    var ancestor: UIView? = row
     while let view = ancestor {
+      observations.append(
+        view.observe(\.isHidden, options: [.old, .new]) { _, change in
+          guard change.oldValue != change.newValue else { return }
+          MainActor.assumeIsolated { changed() }
+        })
+      observations.append(
+        view.observe(\.alpha, options: [.old, .new]) { _, change in
+          guard (change.oldValue == 0) != (change.newValue == 0) else { return }
+          MainActor.assumeIsolated { changed() }
+        })
       if let scroll = view as? UIScrollView {
         observations.append(
           scroll.observe(\.bounds, options: [.new]) { _, _ in

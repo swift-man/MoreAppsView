@@ -395,7 +395,9 @@ current storefront, or the app was installed.
 
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
 events. An impression requires the card to intersect the window and every
-clipping ancestor, including host scroll views. It is emitted at most once per app in a data session, even when
+clipping ancestor, including host scroll views. Visibility is rechecked when
+the row or an ancestor changes its hidden state or crosses zero opacity.
+An impression is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
 new provider load, begins a new impression session.
 

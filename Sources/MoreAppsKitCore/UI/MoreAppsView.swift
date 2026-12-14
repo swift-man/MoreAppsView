@@ -61,7 +61,7 @@ public final class MoreAppsView: UIView {
   private let flowLayout: UICollectionViewFlowLayout
   private let viewport = UIScrollView()
   private let visibility = MoreAppsVisibility()
-  private var impressionCheckScheduled = false
+  private var impressionCheckTask: Task<Void, Never>?
   private var renderedSessionID: Int?
   private let collectionView: UICollectionView
   private let titleLabel = MoreAppsTitleLabel()
@@ -669,16 +669,22 @@ extension MoreAppsView: UICollectionViewDelegate {
   }
 
   private func scheduleImpressionCheck() {
-    guard window != nil, !impressionCheckScheduled else { return }
-    impressionCheckScheduled = true
-    Task { @MainActor [weak self] in
+    guard window != nil, impressionCheckTask == nil else { return }
+    impressionCheckTask = Task { @MainActor [weak self] in
       guard let self else { return }
-      impressionCheckScheduled = false
+      defer { impressionCheckTask = nil }
       guard window != nil, renderedSessionID == store.dataSessionID else { return }
       for indexPath in collectionView.indexPathsForVisibleItems {
         recordImpressionIfVisible(at: indexPath)
       }
     }
+  }
+
+  // Tests await both stages before asserting that no impression was delivered.
+  func waitForPendingImpressions() async {
+    await impressionCheckTask?.value
+    scheduleEventDeliveryIfNeeded()
+    await eventDeliveryTask?.value
   }
 
   /// Records the first visible impression for an app in the current data session.

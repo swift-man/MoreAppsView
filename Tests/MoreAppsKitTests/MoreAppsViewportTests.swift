@@ -20,6 +20,43 @@ extension MoreAppsView {
 
 @MainActor
 struct MoreAppsViewportTests {
+  @Test(arguments: [true, false])
+  func revealingHostWithoutScrollingRecordsOnce(useHidden: Bool) async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = host.bounds
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    func setVisible(_ visible: Bool) {
+      if useHidden {
+        host.isHidden = !visible
+      } else {
+        host.alpha = visible ? 1 : 0
+      }
+    }
+    setVisible(false)
+    let applied = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = { events.append($0) }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    await row.waitForPendingImpressions()
+    #expect(events.isEmpty)
+    setVisible(true)
+    await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+    setVisible(false)
+    await row.waitForPendingImpressions()
+    setVisible(true)
+    await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+  }
+
   @Test
   func hostScrollAndRepeatedCatalogCountOncePerSession() async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
@@ -45,14 +82,14 @@ struct MoreAppsViewportTests {
     row.setApps(apps)
     await applied.wait()
     row.layoutIfNeeded()
-    await Task.yield()
+    await row.waitForPendingImpressions()
     #expect(offsets.isEmpty)
     host.contentOffset.y = 600
     await delivered.wait()
     host.contentOffset.y = 0
-    await Task.yield()
+    await row.waitForPendingImpressions()
     host.contentOffset.y = 600
-    await Task.yield()
+    await row.waitForPendingImpressions()
     #expect(offsets == [600])
     row.setApps(apps)
     await delivered.wait(forCount: 2)
@@ -88,14 +125,15 @@ struct MoreAppsViewportTests {
     let cell = try #require(list.cellForItem(at: index))
     try #require(list.frame.minY >= viewport.bounds.maxY)
     row.collectionView(list, willDisplay: cell, forItemAt: index)
-    await Task.yield()
+    await row.waitForPendingImpressions()
     #expect(events.isEmpty)
     let offset = CGPoint(x: 0, y: viewport.contentSize.height - viewport.bounds.height)
     viewport.setContentOffset(offset, animated: false)
     await delivered.wait()
     viewport.setContentOffset(.zero, animated: false)
+    await row.waitForPendingImpressions()
     viewport.setContentOffset(offset, animated: false)
-    await Task.yield()
+    await row.waitForPendingImpressions()
     #expect(events == [.impression(appID: "sample")])
   }
 
