@@ -545,6 +545,8 @@ public final class MoreAppsView: UIView {
 
   /// Supplies row metrics for a required width while UIKit evaluates the
   /// host's constraints and fitting priorities.
+  /// This applies to direct measurements only. When measuring a parent,
+  /// lay out the row at its new width first to update its height constraints.
   public override func systemLayoutSizeFitting(
     _ targetSize: CGSize,
     withHorizontalFittingPriority horizontal: UILayoutPriority,
@@ -560,6 +562,10 @@ public final class MoreAppsView: UIView {
     let row = rowMetrics(for: targetSize.width)
     let previousHeight = collectionHeightConstraint.constant
     let previousSpacing = collectionTopToTitleConstraint.constant
+    guard row.height != previousHeight || row.spacing != previousSpacing else {
+      return super.systemLayoutSizeFitting(
+        targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+    }
     defer {
       collectionHeightConstraint.constant = previousHeight
       collectionTopToTitleConstraint.constant = previousSpacing

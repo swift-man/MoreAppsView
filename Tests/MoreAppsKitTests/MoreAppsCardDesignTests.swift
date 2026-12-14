@@ -45,12 +45,16 @@ struct MoreAppsCardDesignTests {
     cell.configure(with: app, configuration: .default, imageLoader: MoreAppsImageLoader.shared)
     #expect(cell.accessibilityTraits.contains(.notEnabled))
     #expect(cell.accessibilityHint == nil)
+    let unavailable = String(localized: "more_apps_unavailable", bundle: .module)
+    let caption = try #require(labels(in: cell).first { $0.text == unavailable })
+    #expect(caption.textColor == .secondaryLabel)
     cell.configure(
       with: app,
       configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
       imageLoader: MoreAppsImageLoader.shared
     )
     #expect(!cell.accessibilityTraits.contains(.notEnabled))
+    #expect(caption.textColor == .link)
     #expect(cell.accessibilityHint == String(localized: "more_apps_app_only_hint", bundle: .module))
     let action = String(localized: "more_apps_open_action", bundle: .module)
     #expect(labels(in: cell).contains { $0.text == action })
@@ -326,6 +330,36 @@ struct MoreAppsCardDesignTests {
       #expect(title.textColor == .label)
     }
   #else
+    @Test
+    func landscapeHostCanScrollToBothEndsOfAccessibilityRow() async {
+      let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 568, height: 320))
+      let row = MoreAppsView(configuration: .init(showsTitle: false))
+      row.translatesAutoresizingMaskIntoConstraints = false
+      row.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+      scroll.addSubview(row)
+      let content = scroll.contentLayoutGuide
+      NSLayoutConstraint.activate([
+        row.topAnchor.constraint(equalTo: content.topAnchor),
+        row.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        row.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+        row.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+        row.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+      ])
+      let applied = AsyncTestSignal()
+      row.snapshotDidApply = { applied.signal() }
+      row.setApps([TestFixtures.app()])
+      await applied.wait()
+      row.updateTraitsIfNeeded()
+      scroll.layoutIfNeeded()
+      row.layoutIfNeeded()
+      scroll.layoutIfNeeded()
+      let offset = scroll.contentSize.height - scroll.bounds.height
+      #expect(offset > 0)
+      #expect(scroll.bounds.minY == row.frame.minY)
+      scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+      #expect(abs(scroll.bounds.maxY - row.frame.maxY) < 1)
+    }
+
     @Test
     func actionHeightTracksDynamicTypeAtFixedWidth() {
       let standard = UITraitCollection(preferredContentSizeCategory: .large)

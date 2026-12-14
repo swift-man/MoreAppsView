@@ -73,6 +73,17 @@
       return view
     }
 
+    /// Measures the row before layout when SwiftUI proposes a finite width.
+    public func sizeThatFits(
+      _ proposal: ProposedViewSize, uiView: MoreAppsView, context: Context
+    ) -> CGSize? {
+      guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+      return uiView.systemLayoutSizeFitting(
+        CGSize(width: width, height: 0),
+        withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+      )
+    }
+
     /// Synchronizes SwiftUI input with the underlying UIKit view.
     public func updateUIView(
       _ uiView: MoreAppsView,

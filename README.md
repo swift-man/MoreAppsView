@@ -151,8 +151,10 @@ await moreAppsView.load(using: provider)
 
 ## iOS integration
 
-Add the view to any UIKit hierarchy. Platform presentation takes an explicit host
-controller instead of discovering one from global application state:
+Use a vertically scrolling host so large accessibility text remains reachable
+in landscape. If the screen already scrolls vertically, add the row to that
+content instead of nesting another vertical scroll view. Platform presentation
+takes an explicit host controller:
 
 ```swift
 final class AppsViewController: UIViewController {
@@ -167,14 +169,24 @@ final class AppsViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
 
+    let scrollView = UIScrollView()
+    scrollView.translatesAutoresizingMaskIntoConstraints = false
     moreAppsView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(moreAppsView)
+    view.addSubview(scrollView)
+    scrollView.addSubview(moreAppsView)
+
+    let safe = view.safeAreaLayoutGuide
+    let content = scrollView.contentLayoutGuide
     NSLayoutConstraint.activate([
-      moreAppsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      moreAppsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      moreAppsView.bottomAnchor.constraint(
-        equalTo: view.safeAreaLayoutGuide.bottomAnchor
-      ),
+      scrollView.topAnchor.constraint(equalTo: safe.topAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+      scrollView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+      moreAppsView.topAnchor.constraint(equalTo: content.topAnchor),
+      moreAppsView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+      moreAppsView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      moreAppsView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      moreAppsView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
     ])
 
     moreAppsView.onEvent = { event in
@@ -421,6 +433,8 @@ MoreAppsSwiftUIView(
 )
 ```
 
+The wrapper measures the row at the width proposed by SwiftUI. On short
+screens, place it inside a vertical `ScrollView` to accommodate large text.
 The wrapper accepts an optional `MoreAppsPresenting` implementation when an iOS
 SwiftUI host opts into platform presentation. tvOS and direct-open behavior do
 not require a presenter.

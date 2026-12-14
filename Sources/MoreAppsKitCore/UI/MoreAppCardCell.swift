@@ -188,7 +188,9 @@ final class MoreAppCardCell: UICollectionViewCell {
     let hasStore = destination.flatMap { MoreAppsURLPolicy.allowedAppStoreURL($0.appStoreURL) } != nil
     let actionKey: String.LocalizationValue
     let hintKey: String.LocalizationValue?
-    accessibilityTraits = canOpen || hasStore ? [.button] : [.button, .notEnabled]
+    let available = canOpen || hasStore
+    accessibilityTraits = available ? [.button] : [.button, .notEnabled]
+    actionLabel.textColor = available ? .link : .secondaryLabel
     if !canOpen {
       actionKey = hasStore ? "more_apps_store_action" : "more_apps_unavailable"
       hintKey = hasStore ? "more_apps_store_hint" : nil
@@ -306,7 +308,6 @@ final class MoreAppCardCell: UICollectionViewCell {
 
     actionLabel.font = .preferredFont(forTextStyle: .footnote)
     actionLabel.adjustsFontForContentSizeCategory = true
-    actionLabel.textColor = .link
     actionLabel.numberOfLines = 0
     actionLabel.lineBreakMode = .byWordWrapping
 
