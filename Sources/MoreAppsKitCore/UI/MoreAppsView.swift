@@ -60,6 +60,9 @@ public final class MoreAppsView: UIView {
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
   private let viewport = UIScrollView()
+  private let visibility = MoreAppsVisibility()
+  private var impressionCheckScheduled = false
+  private var renderedSessionID: Int?
   private let collectionView: UICollectionView
   private let titleLabel = MoreAppsTitleLabel()
   private let store: StoreOf<MoreAppsFeature>
@@ -255,7 +258,24 @@ public final class MoreAppsView: UIView {
   public override func layoutSubviews() {
     super.layoutSubviews()
     updateLayoutMetrics()
-    recordVisibleImpressions()
+    scheduleImpressionCheck()
+  }
+
+  /// Refreshes host scroll observations when this row enters or leaves a window.
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    refreshHostVisibility()
+  }
+
+  /// Reconnects scroll observations when moving between hosts in the same window.
+  public override func didMoveToSuperview() {
+    super.didMoveToSuperview()
+    refreshHostVisibility()
+  }
+
+  private func refreshHostVisibility() {
+    visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
+    scheduleImpressionCheck()
   }
 
   private func setUpViews() {
@@ -402,8 +422,12 @@ public final class MoreAppsView: UIView {
   ) {
     updateVisibility(isEmpty: apps.isEmpty)
 
+    let newSession = renderedSessionID != dataSessionID
+    renderedSessionID = dataSessionID
     if apps != currentOrderedApps {
       applySnapshot(apps: apps)
+    } else if newSession {
+      scheduleImpressionCheck()
     }
     renderFocusedBackground(
       appID: focusedAppID,
@@ -437,7 +461,7 @@ public final class MoreAppsView: UIView {
       snapshot,
       animatingDifferences: hasAppliedSnapshot
     ) { [weak self] in
-      self?.recordVisibleImpressions()
+      self?.scheduleImpressionCheck()
       self?.snapshotDidApply?()
     }
     hasAppliedSnapshot = true
@@ -641,12 +665,19 @@ extension MoreAppsView: UICollectionViewDelegate {
 
   /// Rechecks cards when either scroll view reveals new content.
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    recordVisibleImpressions()
+    scheduleImpressionCheck()
   }
 
-  private func recordVisibleImpressions() {
-    for indexPath in collectionView.indexPathsForVisibleItems {
-      recordImpressionIfVisible(at: indexPath)
+  private func scheduleImpressionCheck() {
+    guard window != nil, !impressionCheckScheduled else { return }
+    impressionCheckScheduled = true
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      impressionCheckScheduled = false
+      guard window != nil, renderedSessionID == store.dataSessionID else { return }
+      for indexPath in collectionView.indexPathsForVisibleItems {
+        recordImpressionIfVisible(at: indexPath)
+      }
     }
   }
 
@@ -656,7 +687,7 @@ extension MoreAppsView: UICollectionViewDelegate {
     willDisplay cell: UICollectionViewCell,
     forItemAt indexPath: IndexPath
   ) {
-    recordImpressionIfVisible(at: indexPath)
+    scheduleImpressionCheck()
   }
 
   private func recordImpressionIfVisible(at indexPath: IndexPath) {
@@ -665,10 +696,7 @@ extension MoreAppsView: UICollectionViewDelegate {
       !store.impressedAppIDs.contains(appID),
       let item = collectionView.layoutAttributesForItem(at: indexPath)
     else { return }
-    let visible = collectionView.bounds.intersection(item.frame)
-    guard !visible.isEmpty,
-      !viewport.bounds.intersection(collectionView.convert(visible, to: viewport)).isEmpty
-    else { return }
+    guard MoreAppsVisibility.isVisible(item.frame, in: collectionView) else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }

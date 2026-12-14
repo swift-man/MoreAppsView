@@ -21,9 +21,56 @@ extension MoreAppsView {
 @MainActor
 struct MoreAppsViewportTests {
   @Test
+  func hostScrollAndRepeatedCatalogCountOncePerSession() async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIScrollView(frame: window.bounds)
+    host.contentSize = CGSize(width: 500, height: 1200)
+    window.addSubview(host)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = CGRect(x: 0, y: 600, width: 500, height: 500)
+    host.addSubview(row)
+    let apps = [TestFixtures.app(platforms: [.current])]
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var offsets: [CGFloat] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = { [weak host] event in
+      if case .impression = event, let host {
+        offsets.append(host.contentOffset.y)
+        delivered.signal()
+      }
+    }
+    row.setApps(apps)
+    await applied.wait()
+    row.layoutIfNeeded()
+    await Task.yield()
+    #expect(offsets.isEmpty)
+    host.contentOffset.y = 600
+    await delivered.wait()
+    host.contentOffset.y = 0
+    await Task.yield()
+    host.contentOffset.y = 600
+    await Task.yield()
+    #expect(offsets == [600])
+    row.setApps(apps)
+    await delivered.wait(forCount: 2)
+    await row.load(using: StaticMoreAppsProvider(apps: apps))
+    await delivered.wait(forCount: 3)
+    await row.reload()
+    await delivered.wait(forCount: 4)
+    #expect(offsets == [600, 600, 600, 600])
+  }
+
+  @Test
   func titleOnlyViewportDefersImpressionUntilCardAppears() async throws {
     let row = MoreAppsView(configuration: .init(title: "More\nApps\nAvailable"))
     row.frame = CGRect(x: 0, y: 0, width: 500, height: 40)
+    let window = UIWindow(frame: row.bounds)
+    window.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
     let applied = AsyncTestSignal()
     let delivered = AsyncTestSignal()
     var events: [MoreAppsEvent] = []

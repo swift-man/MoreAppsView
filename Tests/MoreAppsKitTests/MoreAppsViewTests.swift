@@ -484,6 +484,10 @@ struct MoreAppsViewTests {
   func testEventsWaitForAHandlerBeforeDelivery() async {
     let view = MoreAppsView()
     view.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    let window = UIWindow(frame: view.bounds)
+    window.addSubview(view)
+    window.isHidden = false
+    defer { window.isHidden = true }
     view.layoutIfNeeded()
     view.setApps([TestFixtures.app(platforms: [.current])])
     await Task.yield()
@@ -513,6 +517,10 @@ struct MoreAppsViewTests {
   func testEventDeliveryTaskDoesNotKeepViewAlive() async {
     var view: MoreAppsView? = MoreAppsView()
     view?.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    if let view { window.addSubview(view) }
+    window.isHidden = false
+    defer { window.isHidden = true }
     view?.layoutIfNeeded()
     weak let weakView = view
     let app = TestFixtures.app(platforms: [.current])
@@ -558,6 +566,7 @@ struct MoreAppsViewTests {
       return
     }
 
+    view?.removeFromSuperview()
     view = nil
     let releasedWhenExternallyUnreferenced = weakView == nil
     shouldRequeue = false
