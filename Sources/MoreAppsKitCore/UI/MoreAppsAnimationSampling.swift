@@ -35,7 +35,7 @@ final class MoreAppsAnimationSampling {
     }
     let path = (animation as? CAPropertyAnimation)?.keyPath ?? fallback
     return path == "opacity" || path.hasPrefix("position") || path.hasPrefix("transform")
-      || path.hasPrefix("bounds")
+      || path.hasPrefix("bounds") || path.hasPrefix("anchorPoint") || path.hasPrefix("sublayerTransform")
   }
 
   // Retained animations still affect presentation after their active interval ends.

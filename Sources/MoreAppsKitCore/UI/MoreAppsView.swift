@@ -199,6 +199,13 @@ public final class MoreAppsView: UIView {
     await store.send(.load(provider)).finish()
   }
 
+  /// Requests a visibility check after adding or replacing a Core Animation
+  /// effect directly on a host layer without changing a UIKit property.
+  /// This does not start a new data session or repeat recorded impressions.
+  public func refreshImpressions() {
+    scheduleImpressionCheck()
+  }
+
   func update(imageLoader newImageLoader: any MoreAppsImageLoading) {
     guard imageLoader !== newImageLoader else { return }
     imageLoader = newImageLoader
@@ -669,13 +676,6 @@ extension MoreAppsView: UICollectionViewDelegate {
     store.send(.selected(appID: appID))
   }
 
-  /// Requests a visibility check after adding or replacing a Core Animation
-  /// effect directly on a host layer without changing a UIKit property.
-  /// This does not start a new data session or repeat recorded impressions.
-  public func refreshImpressions() {
-    scheduleImpressionCheck()
-  }
-
   /// Rechecks cards when either scroll view reveals new content.
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
     scheduleImpressionCheck()
@@ -687,6 +687,7 @@ extension MoreAppsView: UICollectionViewDelegate {
       guard let self else { return }
       defer { impressionCheckTask = nil }
       guard window != nil, renderedSessionID == store.dataSessionID else { return }
+      visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
       for indexPath in collectionView.indexPathsForVisibleItems {
         recordImpressionIfVisible(at: indexPath)
       }

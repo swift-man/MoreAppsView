@@ -148,12 +148,30 @@ struct MoreAppsViewportTests {
   }
 
   @Test
-  func explicitRefreshDetectsLateLayerAnimationOnce() async {
+  func onlyActiveScenesAllowImpressions() {
+    #expect(MoreAppsVisibility.allowsImpressions(in: nil))
+    #expect(MoreAppsVisibility.allowsImpressions(in: .foregroundActive))
+    #expect(!MoreAppsVisibility.allowsImpressions(in: .foregroundInactive))
+    #expect(!MoreAppsVisibility.allowsImpressions(in: .background))
+    #expect(!MoreAppsVisibility.allowsImpressions(in: .unattached))
+  }
+
+  @Test(arguments: ["anchorPoint", "anchorPoint.x", "sublayerTransform", "sublayerTransform.translation.x"])
+  func layerGeometryAffectsVisibility(path: String) {
+    #expect(MoreAppsAnimationSampling.affectsVisibility(CABasicAnimation(keyPath: path)))
+  }
+
+  @Test(arguments: [true, false])
+  func explicitRefreshDetectsLateLayerAnimationOnce(moveAnchor: Bool) async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
     row.frame = host.bounds
-    host.alpha = 0
+    if moveAnchor {
+      host.layer.anchorPoint.x = 2
+    } else {
+      host.alpha = 0
+    }
     window.addSubview(host)
     host.addSubview(row)
     window.isHidden = false
@@ -171,15 +189,15 @@ struct MoreAppsViewportTests {
     row.layoutIfNeeded()
     await row.waitForPendingImpressions()
     #expect(events.isEmpty)
-    let pulse = CAKeyframeAnimation(keyPath: "opacity")
-    pulse.values = [0, 0, 1, 1, 0]
+    let pulse = CAKeyframeAnimation(keyPath: moveAnchor ? "anchorPoint.x" : "opacity")
+    pulse.values = moveAnchor ? [2, 2, 0.5, 0.5, 2] : [0, 0, 1, 1, 0]
     pulse.duration = 1
     host.layer.add(pulse, forKey: "entrance")
     row.refreshImpressions()
     await delivered.wait()
     row.refreshImpressions()
     await row.waitForPendingImpressions()
-    #expect(host.alpha == 0)
+    #expect(moveAnchor ? host.layer.anchorPoint.x == 2 : host.alpha == 0)
     #expect(events == [.impression(appID: "sample")])
   }
 
@@ -289,8 +307,8 @@ struct MoreAppsViewportTests {
     #expect(events == [.impression(appID: "sample")])
   }
 
-  @Test
-  func hostScrollAndRepeatedCatalogCountOncePerSession() async {
+  @Test(arguments: [true, false])
+  func hostScrollAndRepeatedCatalogCountOncePerSession(reparent: Bool) async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIScrollView(frame: window.bounds)
     host.contentSize = CGSize(width: 500, height: 1200)
@@ -299,7 +317,13 @@ struct MoreAppsViewportTests {
     defer { window.isHidden = true }
     let row = MoreAppsView(configuration: .init(showsTitle: false))
     row.frame = CGRect(x: 0, y: 600, width: 500, height: 500)
-    host.addSubview(row)
+    let container = UIView(frame: CGRect(origin: .zero, size: host.contentSize))
+    if reparent {
+      window.addSubview(container)
+    } else {
+      host.addSubview(container)
+    }
+    container.addSubview(row)
     let apps = [TestFixtures.app(platforms: [.current])]
     let applied = AsyncTestSignal()
     let delivered = AsyncTestSignal()
@@ -316,6 +340,11 @@ struct MoreAppsViewportTests {
     row.layoutIfNeeded()
     await row.waitForPendingImpressions()
     #expect(offsets.isEmpty)
+    if reparent {
+      host.addSubview(container)
+      row.refreshImpressions()
+      await row.waitForPendingImpressions()
+    }
     host.contentOffset.y = 600
     await delivered.wait()
     host.contentOffset.y = 0

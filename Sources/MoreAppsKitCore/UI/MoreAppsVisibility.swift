@@ -10,7 +10,9 @@ import UIKit
 
 /// Tracks host visibility without taking ownership of a host's scroll delegate.
 @MainActor
-final class MoreAppsVisibility {
+final class MoreAppsVisibility: NSObject {
+  private var hosts: [ObjectIdentifier] = []
+  private weak var scene: UIWindowScene?
   private var observations: [NSKeyValueObservation] = []
   private var retry: Task<Void, Never>?
   private var onChange: (@MainActor () -> Void)?
@@ -21,6 +23,22 @@ final class MoreAppsVisibility {
   }
 
   func observeHosts(of row: UIView, changed: @escaping @MainActor () -> Void) {
+    var chain: [UIView] = []
+    var ancestor: UIView? = row.window == nil ? nil : row
+    while let view = ancestor {
+      chain.append(view)
+      ancestor = view.superview
+    }
+    let ids = chain.map(ObjectIdentifier.init)
+    let currentScene = row.window?.windowScene
+    guard ids != hosts || currentScene !== scene else { return }
+    hosts = ids
+    NotificationCenter.default.removeObserver(self, name: UIScene.didActivateNotification, object: scene)
+    scene = currentScene
+    if let scene {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(sceneActivated(_:)), name: UIScene.didActivateNotification, object: scene)
+    }
     observations.removeAll()
     resetSampling()
     retry?.cancel()
@@ -28,8 +46,7 @@ final class MoreAppsVisibility {
     onChange = nil
     guard row.window != nil else { return }
     onChange = changed
-    var ancestor: UIView? = row
-    while let view = ancestor {
+    for view in chain {
       observe(view, \.isHidden, changed)
       observe(view, \.clipsToBounds, changed)
       observations.append(
@@ -46,8 +63,17 @@ final class MoreAppsVisibility {
           guard change.oldValue != change.newValue else { return }
           MainActor.assumeIsolated { changed() }
         })
-      ancestor = view.superview
     }
+  }
+
+  @objc private func sceneActivated(_ notification: Notification) {
+    resetSampling()
+    onChange?()
+  }
+
+  static func allowsImpressions(in state: UIScene.ActivationState?) -> Bool {
+    // Legacy windows and isolated UIKit tests can operate without a scene.
+    state == nil || state == .foregroundActive
   }
 
   private func observe<Value: Equatable>(
@@ -73,7 +99,9 @@ final class MoreAppsVisibility {
   }
 
   func isVisible(_ card: UIView, appID: String? = nil) -> Bool {
-    guard let window = card.window else { return false }
+    guard let window = card.window, Self.allowsImpressions(in: window.windowScene?.activationState) else {
+      return false
+    }
     var polygon = MoreAppsVisiblePolygon(card.bounds)
     var view = card
     while true {
@@ -106,7 +134,11 @@ final class MoreAppsVisibility {
       }
       if view === window { return true }
       guard let parent = view.superview else { return false }
-      polygon.convert { displayed.convert($0, to: displayed.superlayer) }
+      // A parent's sublayerTransform acts on the child-to-parent conversion.
+      let source =
+        parent.layer.animationKeys()?.isEmpty == false
+        ? layer.presentation() ?? displayed : displayed
+      polygon.convert { source.convert($0, to: source.superlayer) }
       view = parent
     }
   }
