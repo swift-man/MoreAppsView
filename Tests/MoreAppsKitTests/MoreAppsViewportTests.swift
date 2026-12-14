@@ -44,7 +44,7 @@ struct MoreAppsViewportTests {
   }
 
   enum Reveal: CaseIterable, Sendable {
-    case hidden, opacity, position, transform, clipping
+    case hidden, opacity, position, transform, clipping, layerTransform, layerOpacity
   }
 
   @Test(arguments: Reveal.allCases)
@@ -64,6 +64,9 @@ struct MoreAppsViewportTests {
     func setVisible(_ visible: Bool) {
       switch change {
       case .hidden: host.isHidden = !visible
+      case .layerOpacity: host.layer.opacity = visible ? 1 : 0
+      case .layerTransform:
+        host.layer.transform = visible ? CATransform3DIdentity : CATransform3DMakeTranslation(1000, 0, 0)
       case .clipping: host.clipsToBounds = !visible
       case .opacity: host.alpha = visible ? 1 : 0
       case .position: host.center.x = visible ? 250 : 1000

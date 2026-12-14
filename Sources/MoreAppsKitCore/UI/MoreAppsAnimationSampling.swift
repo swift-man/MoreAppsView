@@ -22,8 +22,10 @@ final class MoreAppsAnimationSampling {
 
   private var runs: [Registration: Run] = [:]
   private var appID: String?
+  private(set) var runningLoops = 0
 
   func prepare(for id: String?) {
+    runningLoops = 0
     guard id != appID else { return }
     appID = id
     runs.removeAll()
@@ -64,6 +66,7 @@ final class MoreAppsAnimationSampling {
     {
       // Start the budget at first observation, even for an already-running effect.
       guard cycle > 0 else { return false }
+      runningLoops += 1
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
       let progress = speed > 0 ? elapsed : -elapsed
       if let run = runs[registration], run.animation === animation {

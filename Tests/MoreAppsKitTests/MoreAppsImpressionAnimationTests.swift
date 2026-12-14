@@ -14,6 +14,54 @@ import UIKit
 
 @MainActor
 struct MoreAppsImpressionAnimationTests {
+  @Test
+  func repeatingAncestorsFirstOverlapAfterBothCycles() async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    host.alpha = 0
+    row.frame = host.bounds
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var times: [CFTimeInterval] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = { event in
+      guard case .impression = event else { return }
+      times.append(CACurrentMediaTime())
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    await row.waitForPendingImpressions()
+    let start = CACurrentMediaTime()
+    func pulse(_ layer: CALayer, period: Double, from: Double, to: Double) {
+      let animation = CAKeyframeAnimation(keyPath: "opacity")
+      animation.values = [0, 0, 1, 0, 0]
+      animation.keyTimes = [
+        0, NSNumber(value: from / period), NSNumber(value: (from + to) / 2 / period),
+        NSNumber(value: to / period), 1,
+      ]
+      animation.duration = period
+      animation.beginTime = layer.convertTime(start, from: nil)
+      animation.repeatCount = .infinity
+      layer.add(animation, forKey: "pulse")
+    }
+    pulse(row.layer, period: 1, from: 0.1, to: 0.3)
+    pulse(host.layer, period: 1.4, from: 0.65, to: 0.85)
+    CATransaction.flush()
+    row.refreshImpressions()
+    await delivered.wait()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    #expect(times.count == 1)
+    #expect((times.first ?? start) - start > 1.4)
+  }
+
   @Test(arguments: [true, false])
   func delayedHostRevealRecordsOnce(seekWhilePaused: Bool) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))

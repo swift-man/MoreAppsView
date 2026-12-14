@@ -403,8 +403,10 @@ or crosses zero opacity. Rotated cards must have visible area after clipping.
 During UIKit transitions, impressions use the displayed cell position and opacity.
 Grouped transitions use the same visibility checks. Paused and completed effects
 stop polling. Changing a paused host layer's `timeOffset` triggers a fresh check.
-Perpetual effects are sampled for one cycle per app and animation
-registration. If a UIKit host adds or replaces an animation directly with
+A single perpetual effect is sampled for one cycle per app and registration.
+When multiple running loops affect a card, checks continue while the scene
+is active until the card is counted or fewer than two loops remain active.
+If a UIKit host adds or replaces an animation directly with
 `layer.add(_:forKey:)` without changing a view property, call
 `moreAppsView.refreshImpressions()` immediately afterwards. This requests a
 new visibility check without clearing impressions already recorded.

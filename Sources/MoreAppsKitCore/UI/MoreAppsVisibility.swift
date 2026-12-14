@@ -58,6 +58,18 @@ final class MoreAppsVisibility: NSObject {
       observe(view, \.center, changed)
       observe(view, \.frame, changed)
       observe(view, \.transform, changed)
+      observe(view.layer, \.isHidden, changed)
+      observe(view.layer, \.masksToBounds, changed)
+      observe(view.layer, \.position, changed)
+      observe(view.layer, \.bounds, changed)
+      observe(view.layer, \.opacity, changed)
+      for key in [\CALayer.transform, \CALayer.sublayerTransform] {
+        observations.append(
+          view.layer.observe(key, options: []) { _, _ in
+            MainActor.assumeIsolated { changed() }
+          })
+      }
+      observe(view.layer, \.anchorPoint, changed)
       observations.append(
         view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
           guard change.oldValue != change.newValue else { return }
@@ -85,8 +97,8 @@ final class MoreAppsVisibility: NSObject {
     state == nil || state == .foregroundActive
   }
 
-  private func observe<Value: Equatable>(
-    _ view: UIView, _ key: KeyPath<UIView, Value>, _ changed: @escaping @MainActor () -> Void
+  private func observe<Root: NSObject, Value: Equatable>(
+    _ view: Root, _ key: KeyPath<Root, Value>, _ changed: @escaping @MainActor () -> Void
   ) {
     observations.append(
       view.observe(key, options: [.old, .new]) { _, change in
@@ -113,9 +125,10 @@ final class MoreAppsVisibility: NSObject {
     }
     // Collect all active effects before any opacity or clipping test can short-circuit.
     var chain: [(view: UIView, animated: Bool)] = []
+    var sampler: MoreAppsAnimationSampling?
     var view = card
     while true {
-      guard !view.isHidden else { return false }
+      guard !view.isHidden, !view.layer.isHidden else { return false }
       let layer = view.layer
       let animations = (layer.animationKeys() ?? []).compactMap { key -> (String, CAAnimation)? in
         guard let animation = layer.animation(forKey: key),
@@ -124,9 +137,12 @@ final class MoreAppsVisibility: NSObject {
         return (key, animation)
       }
       if !animations.isEmpty {
-        let sample = sampling.object(forKey: card) ?? MoreAppsAnimationSampling()
-        sampling.setObject(sample, forKey: card)
-        sample.prepare(for: appID)
+        let sample = sampler ?? sampling.object(forKey: card) ?? MoreAppsAnimationSampling()
+        if sampler == nil {
+          sampler = sample
+          sampling.setObject(sample, forKey: card)
+          sample.prepare(for: appID)
+        }
         for (key, animation) in animations where sample.needsRecheck(animation, on: layer, key: key) {
           recheckAnimation()
         }
@@ -136,6 +152,9 @@ final class MoreAppsVisibility: NSObject {
       guard let parent = view.superview else { return false }
       view = parent
     }
+    // Different periods may first overlap after every individual deadline.
+    // The caller stops asking once this app has recorded its impression.
+    if let sampler, sampler.runningLoops > 1 { recheckAnimation() }
     var polygon = MoreAppsVisiblePolygon(card.bounds)
     for (view, animated) in chain {
       let layer = view.layer
@@ -143,7 +162,7 @@ final class MoreAppsVisibility: NSObject {
       // A retained fade to zero can leave a tiny interpolation residue on the presentation layer.
       guard displayed.opacity > (displayed === layer ? 0 : 0.0001) else { return false }
       if view === card { polygon = MoreAppsVisiblePolygon(displayed.bounds) }
-      if view.clipsToBounds || view === window {
+      if view.clipsToBounds || layer.masksToBounds || view === window {
         guard polygon.clip(to: displayed.bounds) else { return false }
       }
       if view === window { return true }
