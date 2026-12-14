@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Scroll vertically within constrained heights and limit impressions to visible
+  cards in active scenes, including overlapping fades and paused layer seeks.
+  Use `refreshImpressions()` after registering Core Animation effects directly.
 - tvOS defaults: card width 420 → 600 pt, spacing 12 → 32 pt, and Reduce
   Motion focus scale 1.02 → 1.0.
 - iOS defaults: icon size 64 → 56 pt and standard compact/regular card

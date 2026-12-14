@@ -402,7 +402,8 @@ the row or an ancestor moves, transforms, changes its clipping or hidden state,
 or crosses zero opacity. Rotated cards must have visible area after clipping.
 During UIKit transitions, impressions use the displayed cell position and opacity.
 Grouped transitions use the same visibility checks. Paused and completed effects
-stop polling. Perpetual effects are sampled for one cycle per app and animation
+stop polling. Changing a paused host layer's `timeOffset` triggers a fresh check.
+Perpetual effects are sampled for one cycle per app and animation
 registration. If a UIKit host adds or replaces an animation directly with
 `layer.add(_:forKey:)` without changing a view property, call
 `moreAppsView.refreshImpressions()` immediately afterwards. This requests a
@@ -410,8 +411,8 @@ new visibility check without clearing impressions already recorded.
 Call the same method if a container moves between scroll views without a
 layout pass, so the row can reconnect to its new ancestors.
 An impression is emitted at most once per app in a data session, even when
-the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
-new provider load, begins a new impression session.
+the same cell scrolls off screen and reappears. Calling `setApps` or successfully
+loading a provider begins a new impression session. A failed load preserves it.
 
 The callback is purely local. MoreAppsKit includes no analytics SDK, persists no
 events to disk, collects no user data, and sends no analytics traffic. It retains

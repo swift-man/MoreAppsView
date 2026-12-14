@@ -59,6 +59,15 @@ final class MoreAppsVisibility: NSObject {
       observe(view, \.frame, changed)
       observe(view, \.transform, changed)
       observations.append(
+        view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
+          guard change.oldValue != change.newValue else { return }
+          MainActor.assumeIsolated {
+            changed()
+            // A paused layer can publish its new presentation after the current transaction.
+            self?.recheckAnimation()
+          }
+        })
+      observations.append(
         view.layer.observe(\.speed, options: [.old, .new]) { _, change in
           guard change.oldValue != change.newValue else { return }
           MainActor.assumeIsolated { changed() }
@@ -102,7 +111,8 @@ final class MoreAppsVisibility: NSObject {
     guard let window = card.window, Self.allowsImpressions(in: window.windowScene?.activationState) else {
       return false
     }
-    var polygon = MoreAppsVisiblePolygon(card.bounds)
+    // Collect all active effects before any opacity or clipping test can short-circuit.
+    var chain: [(view: UIView, animated: Bool)] = []
     var view = card
     while true {
       guard !view.isHidden else { return false }
@@ -113,7 +123,6 @@ final class MoreAppsVisibility: NSObject {
         else { return nil }
         return (key, animation)
       }
-      let displayed: CALayer
       if !animations.isEmpty {
         let sample = sampling.object(forKey: card) ?? MoreAppsAnimationSampling()
         sampling.setObject(sample, forKey: card)
@@ -121,11 +130,16 @@ final class MoreAppsVisibility: NSObject {
         for (key, animation) in animations where sample.needsRecheck(animation, on: layer, key: key) {
           recheckAnimation()
         }
-        guard let presentation = layer.presentation() else { return false }
-        displayed = presentation
-      } else {
-        displayed = layer
       }
+      chain.append((view, !animations.isEmpty))
+      if view === window { break }
+      guard let parent = view.superview else { return false }
+      view = parent
+    }
+    var polygon = MoreAppsVisiblePolygon(card.bounds)
+    for (view, animated) in chain {
+      let layer = view.layer
+      guard let displayed = animated ? layer.presentation() : layer else { return false }
       // A retained fade to zero can leave a tiny interpolation residue on the presentation layer.
       guard displayed.opacity > (displayed === layer ? 0 : 0.0001) else { return false }
       if view === card { polygon = MoreAppsVisiblePolygon(displayed.bounds) }
@@ -139,7 +153,7 @@ final class MoreAppsVisibility: NSObject {
         parent.layer.animationKeys()?.isEmpty == false
         ? layer.presentation() ?? displayed : displayed
       polygon.convert { source.convert($0, to: source.superlayer) }
-      view = parent
     }
+    return false
   }
 }
