@@ -22,13 +22,40 @@ final class MoreAppsAnimationSampling {
 
   private var runs: [Registration: Run] = [:]
   private var appID: String?
-  private(set) var runningLoops = 0
+  private var runningLoops = 0
+  private var finiteTransition = false
+  private var overlapDeadline: Double?
 
   func prepare(for id: String?) {
     runningLoops = 0
+    finiteTransition = false
     guard id != appID else { return }
     appID = id
     runs.removeAll()
+    overlapDeadline = nil
+  }
+
+  // A finite transition can reveal a loop after its original budget expired.
+  func finishPass(now: Double = CACurrentMediaTime()) -> Bool {
+    if finiteTransition {
+      runs.removeAll()
+      overlapDeadline = nil
+      return true
+    }
+    guard runningLoops > 1 else {
+      overlapDeadline = nil
+      return false
+    }
+    if overlapDeadline == nil { overlapDeadline = now + 5 }
+    return now < (overlapDeadline ?? now)
+  }
+
+  static func changesGeometry(_ animation: CAAnimation, fallback: String = "") -> Bool {
+    if let group = animation as? CAAnimationGroup {
+      return group.animations?.contains { changesGeometry($0) } == true
+    }
+    let path = (animation as? CAPropertyAnimation)?.keyPath ?? fallback
+    return path != "opacity" && affectsVisibility(animation, fallback: fallback)
   }
 
   static func affectsVisibility(_ animation: CAAnimation, fallback: String = "") -> Bool {
@@ -76,6 +103,8 @@ final class MoreAppsAnimationSampling {
       runs[registration] = Run(animation: animation, deadline: max(0, progress) + cycle)
       return true
     }
-    return speed > 0 ? elapsed < span : elapsed > 0
+    let active = speed > 0 ? elapsed < span : elapsed > 0
+    if active { finiteTransition = true }
+    return active
   }
 }

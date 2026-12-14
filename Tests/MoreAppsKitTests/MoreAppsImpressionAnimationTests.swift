@@ -15,6 +15,68 @@ import UIKit
 @MainActor
 struct MoreAppsImpressionAnimationTests {
   @Test
+  func staticClippingStopsOpacityPolling() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIScrollView(frame: window.bounds)
+    host.contentSize = CGSize(width: 500, height: 1200)
+    let row = UIView(frame: CGRect(x: 0, y: 650, width: 500, height: 300))
+    let card = UIView(frame: row.bounds)
+    window.addSubview(host)
+    host.addSubview(row)
+    row.addSubview(card)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    for view in [row, host] {
+      let fade = CABasicAnimation(keyPath: "opacity")
+      fade.fromValue = 0
+      fade.toValue = 1
+      fade.duration = 1
+      fade.repeatCount = .infinity
+      view.layer.add(fade, forKey: "pulse")
+    }
+    CATransaction.flush()
+    let visibility = MoreAppsVisibility()
+    #expect(!visibility.isVisible(card))
+    #expect(!visibility.hasPendingRecheck)
+  }
+
+  @Test
+  func samplingStopsAfterOverlapBudgetAndRestartsAfterTransition() {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let loop = CABasicAnimation(keyPath: "opacity")
+    loop.duration = 1
+    loop.repeatCount = .infinity
+    let transition = CABasicAnimation(keyPath: "opacity")
+    transition.duration = 7
+    func check(_ now: Double, transitionActive: Bool = false) -> Bool {
+      sampler.prepare(for: "app")
+      let first = sampler.needsRecheck(loop, on: layer, key: "first", now: now)
+      let second = sampler.needsRecheck(loop, on: layer, key: "second", now: now)
+      if transitionActive { _ = sampler.needsRecheck(transition, on: layer, now: now) }
+      return sampler.finishPass(now: now) || first || second
+    }
+    #expect(check(0))
+    #expect(check(2.1))
+    #expect(!check(5.1))
+    #expect(check(6, transitionActive: true))
+    #expect(check(7))
+    #expect(!check(12.1))
+  }
+
+  @Test
+  func backgroundNotificationReturnsToMainActor() async {
+    let delivered = AsyncTestSignal()
+    await Task.detached {
+      MoreAppsVisibility.notify {
+        MainActor.preconditionIsolated()
+        delivered.signal()
+      }
+    }.value
+    await delivered.wait()
+  }
+
+  @Test
   func repeatingAncestorsFirstOverlapAfterBothCycles() async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
@@ -91,13 +153,16 @@ struct MoreAppsImpressionAnimationTests {
     host.layer.timeOffset = start
     let reveal = CAKeyframeAnimation(keyPath: "opacity")
     reveal.values = [0, 0, 1, 1]
-    reveal.keyTimes = [0, 0.55, 0.65, 1]
+    reveal.keyTimes = [0, 0.98, 0.99, 1]
     reveal.beginTime = start
-    reveal.duration = 1.1
+    reveal.duration = 1.45
+    reveal.fillMode = .forwards
+    reveal.isRemovedOnCompletion = false
     host.layer.add(reveal, forKey: "late")
     if !seekWhilePaused {
       let pulse = CAKeyframeAnimation(keyPath: "opacity")
-      pulse.values = [0, 0, 1, 1, 0]
+      pulse.values = [0, 0, 1, 0, 0]
+      pulse.keyTimes = [0, 0.2, 0.3, 0.4, 1]
       pulse.beginTime = start
       pulse.duration = pulseDuration
       pulse.repeatCount = .infinity
@@ -108,14 +173,14 @@ struct MoreAppsImpressionAnimationTests {
     await row.waitForPendingImpressions()
     #expect(events.isEmpty)
     if seekWhilePaused {
-      host.layer.timeOffset = start + 0.9
+      host.layer.timeOffset = start + 1.5
     } else {
       host.layer.speed = 1
       host.layer.timeOffset = 0
       host.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - start
     }
     await delivered.wait()
-    #expect(host.layer.convertTime(CACurrentMediaTime(), from: nil) - start > pulseDuration)
+    #expect(host.layer.convertTime(CACurrentMediaTime(), from: nil) - start > reveal.duration)
     row.refreshImpressions()
     await row.waitForPendingImpressions()
     #expect(events == [.impression(appID: "sample")])

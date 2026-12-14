@@ -15,6 +15,7 @@ final class MoreAppsVisibility: NSObject {
   private weak var scene: UIWindowScene?
   private var observations: [NSKeyValueObservation] = []
   private var retry: Task<Void, Never>?
+  var hasPendingRecheck: Bool { retry != nil }
   private var onChange: (@MainActor () -> Void)?
   private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
 
@@ -22,7 +23,7 @@ final class MoreAppsVisibility: NSObject {
     sampling.removeAllObjects()
   }
 
-  func observeHosts(of row: UIView, changed: @escaping @MainActor () -> Void) {
+  func observeHosts(of row: UIView, changed: @escaping @MainActor @Sendable () -> Void) {
     var chain: [UIView] = []
     var ancestor: UIView? = row.window == nil ? nil : row
     while let view = ancestor {
@@ -52,7 +53,7 @@ final class MoreAppsVisibility: NSObject {
       observations.append(
         view.observe(\.alpha, options: [.old, .new]) { _, change in
           guard (change.oldValue == 0) != (change.newValue == 0) else { return }
-          MainActor.assumeIsolated { changed() }
+          Self.notify(changed)
         })
       observe(view, \.bounds, changed)
       observe(view, \.center, changed)
@@ -66,14 +67,14 @@ final class MoreAppsVisibility: NSObject {
       for key in [\CALayer.transform, \CALayer.sublayerTransform] {
         observations.append(
           view.layer.observe(key, options: []) { _, _ in
-            MainActor.assumeIsolated { changed() }
+            Self.notify(changed)
           })
       }
       observe(view.layer, \.anchorPoint, changed)
       observations.append(
         view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
           guard change.oldValue != change.newValue else { return }
-          MainActor.assumeIsolated {
+          Self.notify { [weak self] in
             changed()
             // A paused layer can publish its new presentation after the current transaction.
             self?.recheckAnimation()
@@ -82,7 +83,7 @@ final class MoreAppsVisibility: NSObject {
       observations.append(
         view.layer.observe(\.speed, options: [.old, .new]) { _, change in
           guard change.oldValue != change.newValue else { return }
-          MainActor.assumeIsolated { changed() }
+          Self.notify(changed)
         })
     }
   }
@@ -97,13 +98,21 @@ final class MoreAppsVisibility: NSObject {
     state == nil || state == .foregroundActive
   }
 
+  nonisolated static func notify(_ changed: @escaping @MainActor @Sendable () -> Void) {
+    if Thread.isMainThread {
+      MainActor.assumeIsolated { changed() }
+    } else {
+      Task { @MainActor in changed() }
+    }
+  }
+
   private func observe<Root: NSObject, Value: Equatable>(
-    _ view: Root, _ key: KeyPath<Root, Value>, _ changed: @escaping @MainActor () -> Void
+    _ view: Root, _ key: KeyPath<Root, Value>, _ changed: @escaping @MainActor @Sendable () -> Void
   ) {
     observations.append(
       view.observe(key, options: [.old, .new]) { _, change in
         guard change.oldValue != change.newValue else { return }
-        MainActor.assumeIsolated { changed() }
+        Self.notify(changed)
       })
   }
 
@@ -126,6 +135,8 @@ final class MoreAppsVisibility: NSObject {
     // Collect all active effects before any opacity or clipping test can short-circuit.
     var chain: [(view: UIView, animated: Bool)] = []
     var sampler: MoreAppsAnimationSampling?
+    var needsRetry = false
+    var moving = false
     var view = card
     while true {
       guard !view.isHidden, !view.layer.isHidden else { return false }
@@ -143,8 +154,9 @@ final class MoreAppsVisibility: NSObject {
           sampling.setObject(sample, forKey: card)
           sample.prepare(for: appID)
         }
-        for (key, animation) in animations where sample.needsRecheck(animation, on: layer, key: key) {
-          recheckAnimation()
+        for (key, animation) in animations {
+          if sample.needsRecheck(animation, on: layer, key: key) { needsRetry = true }
+          if MoreAppsAnimationSampling.changesGeometry(animation, fallback: key) { moving = true }
         }
       }
       chain.append((view, !animations.isEmpty))
@@ -152,20 +164,31 @@ final class MoreAppsVisibility: NSObject {
       guard let parent = view.superview else { return false }
       view = parent
     }
-    // Different periods may first overlap after every individual deadline.
-    // The caller stops asking once this app has recorded its impression.
-    if let sampler, sampler.runningLoops > 1 { recheckAnimation() }
+    if sampler?.finishPass() == true { needsRetry = true }
+    var opaque = true
+    defer { if needsRetry { recheckAnimation() } }
     var polygon = MoreAppsVisiblePolygon(card.bounds)
     for (view, animated) in chain {
       let layer = view.layer
-      guard let displayed = animated ? layer.presentation() : layer else { return false }
+      let presentation = animated ? layer.presentation() : nil
+      if animated && presentation == nil { opaque = false }
+      let displayed = presentation ?? layer
       // A retained fade to zero can leave a tiny interpolation residue on the presentation layer.
-      guard displayed.opacity > (displayed === layer ? 0 : 0.0001) else { return false }
+      if displayed.opacity <= (displayed === layer ? 0 : 0.0001) { opaque = false }
       if view === card { polygon = MoreAppsVisiblePolygon(displayed.bounds) }
       if view.clipsToBounds || layer.masksToBounds || view === window {
-        guard polygon.clip(to: displayed.bounds) else { return false }
+        guard polygon.clip(to: displayed.bounds) else {
+          if !moving {
+            needsRetry = false
+            sampling.removeObject(forKey: card)
+          }
+          return false
+        }
       }
-      if view === window { return true }
+      if view === window {
+        if opaque { needsRetry = false }
+        return opaque
+      }
       guard let parent = view.superview else { return false }
       // A parent's sublayerTransform acts on the child-to-parent conversion.
       let source =
