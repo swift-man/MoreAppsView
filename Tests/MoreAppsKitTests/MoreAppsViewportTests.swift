@@ -125,6 +125,65 @@ struct MoreAppsViewportTests {
   }
 
   @Test
+  func replacementRegistrationAndReusedCellGetFreshCycles() throws {
+    let sampling = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.beginTime = 10
+    fade.duration = 1
+    fade.repeatCount = .infinity
+    layer.add(fade, forKey: "pulse")
+    let first = try #require(layer.animation(forKey: "pulse"))
+    sampling.prepare(for: "first")
+    #expect(sampling.needsRecheck(first, on: layer, key: "pulse", now: 11))
+    #expect(!sampling.needsRecheck(first, on: layer, key: "pulse", now: 12))
+    #expect(sampling.needsRecheck(first, on: layer, key: "other", now: 12))
+    layer.add(fade, forKey: "pulse")
+    let replacement = try #require(layer.animation(forKey: "pulse"))
+    #expect(sampling.needsRecheck(replacement, on: layer, key: "pulse", now: 13))
+    sampling.prepare(for: "first")
+    #expect(!sampling.needsRecheck(replacement, on: layer, key: "pulse", now: 14))
+    sampling.prepare(for: "second")
+    #expect(sampling.needsRecheck(replacement, on: layer, key: "pulse", now: 14))
+  }
+
+  @Test
+  func explicitRefreshDetectsLateLayerAnimationOnce() async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = host.bounds
+    host.alpha = 0
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = {
+      events.append($0)
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    await row.waitForPendingImpressions()
+    #expect(events.isEmpty)
+    let pulse = CAKeyframeAnimation(keyPath: "opacity")
+    pulse.values = [0, 0, 1, 1, 0]
+    pulse.duration = 1
+    host.layer.add(pulse, forKey: "entrance")
+    row.refreshImpressions()
+    await delivered.wait()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    #expect(host.alpha == 0)
+    #expect(events == [.impression(appID: "sample")])
+  }
+
+  @Test
   func retainedAnimationStopsAtLocalEndAndDuringAncestorPause() throws {
     let sampling = MoreAppsAnimationSampling()
     let parent = CALayer()

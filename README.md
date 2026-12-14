@@ -400,7 +400,11 @@ the row or an ancestor moves, transforms, changes its clipping or hidden state,
 or crosses zero opacity. Rotated cards must have visible area after clipping.
 During UIKit transitions, impressions use the displayed cell position and opacity.
 Grouped transitions use the same visibility checks. Paused and completed effects
-stop polling. Perpetual effects are sampled for one cycle from first observation.
+stop polling. Perpetual effects are sampled for one cycle per app and animation
+registration. If a UIKit host adds or replaces an animation directly with
+`layer.add(_:forKey:)` without changing a view property, call
+`moreAppsView.refreshImpressions()` immediately afterwards. This requests a
+new visibility check without clearing impressions already recorded.
 An impression is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
 new provider load, begins a new impression session.
@@ -471,8 +475,8 @@ not require a presenter.
 - `MoreAppsKitNetworking`: the optional Alamofire-backed product containing remote
   catalog and artwork implementations.
 - `MoreAppsFocusedBackgroundView`: optional host-owned full-screen focus artwork.
-- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`, and
-  focus-background synchronization.
+- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`,
+  `refreshImpressions()`, and focus-background synchronization.
 - `MoreAppsSwiftUIView`: SwiftUI adapter around `MoreAppsView`.
 
 Every public declaration includes DocC documentation in source. Internal reducers,

@@ -10,13 +10,24 @@ import UIKit
 
 @MainActor
 final class MoreAppsAnimationSampling {
-  private struct Run: Hashable {
+  private struct Registration: Hashable {
     let layer: ObjectIdentifier
-    let start: Double
-    let cycle: Double
+    let key: String
   }
 
-  private var deadlines: [Run: Double] = [:]
+  private struct Run {
+    weak var animation: CAAnimation?
+    let deadline: Double
+  }
+
+  private var runs: [Registration: Run] = [:]
+  private var appID: String?
+
+  func prepare(for id: String?) {
+    guard id != appID else { return }
+    appID = id
+    runs.removeAll()
+  }
 
   static func affectsVisibility(_ animation: CAAnimation, fallback: String = "") -> Bool {
     if let group = animation as? CAAnimationGroup {
@@ -28,7 +39,9 @@ final class MoreAppsAnimationSampling {
   }
 
   // Retained animations still affect presentation after their active interval ends.
-  func needsRecheck(_ animation: CAAnimation, on layer: CALayer, now: CFTimeInterval = CACurrentMediaTime())
+  func needsRecheck(
+    _ animation: CAAnimation, on layer: CALayer, key: String = "", now: CFTimeInterval = CACurrentMediaTime()
+  )
     -> Bool
   {
     guard animation.duration.isFinite, animation.speed != 0 else { return false }
@@ -51,10 +64,14 @@ final class MoreAppsAnimationSampling {
     {
       // Start the budget at first observation, even for an already-running effect.
       guard cycle > 0 else { return false }
-      let run = Run(layer: ObjectIdentifier(layer), start: animation.beginTime, cycle: cycle)
+      let registration = Registration(layer: ObjectIdentifier(layer), key: key)
       let progress = speed > 0 ? elapsed : -elapsed
-      if deadlines[run] == nil { deadlines[run] = max(0, progress) + cycle }
-      return progress < (deadlines[run] ?? progress)
+      if let run = runs[registration], run.animation === animation {
+        return progress < run.deadline
+      }
+      runs = runs.filter { $0.value.animation != nil }
+      runs[registration] = Run(animation: animation, deadline: max(0, progress) + cycle)
+      return true
     }
     return speed > 0 ? elapsed < span : elapsed > 0
   }

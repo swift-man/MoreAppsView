@@ -72,24 +72,27 @@ final class MoreAppsVisibility {
     }
   }
 
-  func isVisible(_ card: UIView) -> Bool {
+  func isVisible(_ card: UIView, appID: String? = nil) -> Bool {
     guard let window = card.window else { return false }
     var polygon = MoreAppsVisiblePolygon(card.bounds)
     var view = card
     while true {
       guard !view.isHidden else { return false }
       let layer = view.layer
-      let animations = (layer.animationKeys() ?? []).compactMap { key -> CAAnimation? in
+      let animations = (layer.animationKeys() ?? []).compactMap { key -> (String, CAAnimation)? in
         guard let animation = layer.animation(forKey: key),
           MoreAppsAnimationSampling.affectsVisibility(animation, fallback: key)
         else { return nil }
-        return animation
+        return (key, animation)
       }
       let displayed: CALayer
       if !animations.isEmpty {
         let sample = sampling.object(forKey: card) ?? MoreAppsAnimationSampling()
         sampling.setObject(sample, forKey: card)
-        if animations.contains(where: { sample.needsRecheck($0, on: layer) }) { recheckAnimation() }
+        sample.prepare(for: appID)
+        for (key, animation) in animations where sample.needsRecheck(animation, on: layer, key: key) {
+          recheckAnimation()
+        }
         guard let presentation = layer.presentation() else { return false }
         displayed = presentation
       } else {
@@ -107,5 +110,4 @@ final class MoreAppsVisibility {
       view = parent
     }
   }
-
 }

@@ -669,6 +669,13 @@ extension MoreAppsView: UICollectionViewDelegate {
     store.send(.selected(appID: appID))
   }
 
+  /// Requests a visibility check after adding or replacing a Core Animation
+  /// effect directly on a host layer without changing a UIKit property.
+  /// This does not start a new data session or repeat recorded impressions.
+  public func refreshImpressions() {
+    scheduleImpressionCheck()
+  }
+
   /// Rechecks cards when either scroll view reveals new content.
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
     scheduleImpressionCheck()
@@ -709,7 +716,7 @@ extension MoreAppsView: UICollectionViewDelegate {
       let cell = collectionView.cellForItem(at: indexPath) as? MoreAppCardCell,
       cell.representedAppID == appID
     else { return }
-    guard visibility.isVisible(cell) else { return }
+    guard visibility.isVisible(cell, appID: appID) else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }
