@@ -543,30 +543,31 @@ public final class MoreAppsView: UIView {
     return (card, height, Self.titleSpacing)
   }
 
-  /// Measures the row before layout when the host requires a specific width
-  /// and allows the height to fit. Other requests use UIKit's constraint solver.
+  /// Supplies row metrics for a required width while UIKit evaluates the
+  /// host's constraints and fitting priorities.
   public override func systemLayoutSizeFitting(
     _ targetSize: CGSize,
     withHorizontalFittingPriority horizontal: UILayoutPriority,
     verticalFittingPriority vertical: UILayoutPriority
   ) -> CGSize {
     guard horizontal == .required, vertical != .required,
-      let size = proposedSize(for: targetSize.width)
+      targetSize.width.isFinite, targetSize.width > 0,
+      targetSize.width != UIView.layoutFittingExpandedSize.width
     else {
       return super.systemLayoutSizeFitting(
         targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
     }
-    return size
-  }
-
-  private func proposedSize(for width: CGFloat) -> CGSize? {
-    guard width > 0, width.isFinite, width != UIView.layoutFittingExpandedSize.width else { return nil }
-    let row = rowMetrics(for: width)
-    guard configuration.showsTitle else { return CGSize(width: width, height: row.height) }
-    let insets = configuration.contentInsets
-    let titleWidth = max(1, width - insets.leading - insets.trailing)
-    let title = titleLabel.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude))
-    return CGSize(width: width, height: title.height + row.spacing + row.height)
+    let row = rowMetrics(for: targetSize.width)
+    let previousHeight = collectionHeightConstraint.constant
+    let previousSpacing = collectionTopToTitleConstraint.constant
+    defer {
+      collectionHeightConstraint.constant = previousHeight
+      collectionTopToTitleConstraint.constant = previousSpacing
+    }
+    collectionHeightConstraint.constant = row.height
+    collectionTopToTitleConstraint.constant = row.spacing
+    return super.systemLayoutSizeFitting(
+      targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
   }
 }
 

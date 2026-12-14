@@ -102,6 +102,25 @@ struct MoreAppsCardDesignTests {
   }
 
   @Test
+  func widthConstrainedFittingRespectsHostMinimumHeight() {
+    let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
+    view.translatesAutoresizingMaskIntoConstraints = false
+    let target = CGSize(width: 700, height: 0)
+    func measure() -> CGSize {
+      view.systemLayoutSizeFitting(
+        target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+      )
+    }
+    let natural = measure()
+    let minimum = max(400, natural.height + 50)
+    let constraint = view.heightAnchor.constraint(greaterThanOrEqualToConstant: minimum)
+    constraint.isActive = true
+    #expect(measure() == CGSize(width: target.width, height: minimum))
+    constraint.isActive = false
+    #expect(measure() == natural)
+  }
+
+  @Test
   func singleArgumentFittingRespectsRequiredHostWidth() {
     let view = MoreAppsView(configuration: .init(showsTitle: false, hidesWhenEmpty: false))
     view.translatesAutoresizingMaskIntoConstraints = false
