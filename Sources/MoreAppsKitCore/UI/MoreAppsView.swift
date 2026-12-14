@@ -702,7 +702,7 @@ extension MoreAppsView: UICollectionViewDelegate {
       !store.impressedAppIDs.contains(appID),
       let item = collectionView.layoutAttributesForItem(at: indexPath)
     else { return }
-    guard MoreAppsVisibility.isVisible(item.frame, in: collectionView) else { return }
+    guard visibility.isVisible(item.frame, in: collectionView) else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }

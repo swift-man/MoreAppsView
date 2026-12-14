@@ -20,8 +20,12 @@ extension MoreAppsView {
 
 @MainActor
 struct MoreAppsViewportTests {
-  @Test(arguments: [true, false])
-  func revealingHostWithoutScrollingRecordsOnce(useHidden: Bool) async {
+  enum Reveal: CaseIterable, Sendable {
+    case hidden, opacity, position, transform
+  }
+
+  @Test(arguments: Reveal.allCases)
+  func revealingHostWithoutScrollingRecordsOnce(change: Reveal) async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
@@ -31,10 +35,12 @@ struct MoreAppsViewportTests {
     window.isHidden = false
     defer { window.isHidden = true }
     func setVisible(_ visible: Bool) {
-      if useHidden {
-        host.isHidden = !visible
-      } else {
-        host.alpha = visible ? 1 : 0
+      switch change {
+      case .hidden: host.isHidden = !visible
+      case .opacity: host.alpha = visible ? 1 : 0
+      case .position: host.center.x = visible ? 250 : 1000
+      case .transform:
+        host.transform = visible ? .identity : CGAffineTransform(translationX: 1000, y: 0)
       }
     }
     setVisible(false)
@@ -54,6 +60,40 @@ struct MoreAppsViewportTests {
     await row.waitForPendingImpressions()
     setVisible(true)
     await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+  }
+
+  @Test
+  func delayedFadeWaitsForDisplayedOpacity() async throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = host.bounds
+    host.alpha = 0
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = {
+      events.append($0)
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    await row.waitForPendingImpressions()
+    CATransaction.flush()
+    UIView.animate(withDuration: 0.2, delay: 0.5, options: []) { host.alpha = 1 }
+    CATransaction.flush()
+    await row.waitForPendingImpressions()
+    try #require(host.layer.presentation()?.opacity == 0)
+    #expect(events.isEmpty)
+    await delivered.wait()
+    #expect((host.layer.presentation() ?? host.layer).opacity > 0)
     #expect(events == [.impression(appID: "sample")])
   }
 
