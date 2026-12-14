@@ -37,6 +37,14 @@ struct MoreAppsCardDesignTests {
   }
 
   @Test
+  func expandedUppercaseInitialUsesOneCharacter() {
+    let cell = MoreAppCardCell(frame: .zero)
+    let app = MoreApp(id: "sharp-s", bundleIdentifier: "example.test", name: " ßeta", destinations: [], sortOrder: 0)
+    cell.configure(with: app, configuration: .default, imageLoader: MoreAppsImageLoader.shared)
+    #expect(labels(in: cell).contains { !$0.isHidden && $0.text == "S" })
+  }
+
+  @Test
   func unavailableAndDeepLinkOnlyCardsDoNotAdvertiseTheStore() throws {
     let cell = MoreAppCardCell(frame: .zero)
     let app = TestFixtures.app(
@@ -105,9 +113,9 @@ struct MoreAppsCardDesignTests {
     #expect(collection.numberOfItems(inSection: 0) == 1)
   }
 
-  @Test
-  func widthConstrainedFittingRespectsHostMinimumHeight() {
-    let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
+  @Test(arguments: [true, false])
+  func widthConstrainedFittingRespectsHostMinimumHeight(showsTitle: Bool) {
+    let view = MoreAppsView(configuration: .init(title: "A", showsTitle: showsTitle, hidesWhenEmpty: false))
     view.translatesAutoresizingMaskIntoConstraints = false
     let target = CGSize(width: 700, height: 0)
     func measure() -> CGSize {
@@ -216,7 +224,7 @@ struct MoreAppsCardDesignTests {
       let applied = AsyncTestSignal()
       row.snapshotDidApply = { applied.signal() }
       row.setApps(
-        ["first", "second"].map {
+        ["first", "second", "third"].map {
           TestFixtures.app(id: $0, bundleIdentifier: "example." + $0, platforms: [.tvOS])
         })
       await applied.wait()
@@ -230,6 +238,14 @@ struct MoreAppsCardDesignTests {
       #expect(list.convert(item.frame, to: host).intersects(neighbor.frame))
       #expect(list.clipsToBounds)
       #expect(list.convert(list.bounds, to: host).maxX <= neighbor.frame.minX)
+
+      list.setContentOffset(CGPoint(x: item.frame.minX, y: 0), animated: false)
+      row.revealFocusedCard(at: item.indexPath, animated: false)
+      list.layoutIfNeeded()
+      let cell = try #require(list.cellForItem(at: item.indexPath) as? MoreAppCardCell)
+      cell.applyFocus(true, reduceMotion: false)
+      #expect(cell.transform.a > 1)
+      #expect(list.bounds.contains(cell.frame))
     }
 
     @Test

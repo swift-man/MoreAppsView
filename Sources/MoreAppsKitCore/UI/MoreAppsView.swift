@@ -312,12 +312,15 @@ public final class MoreAppsView: UIView {
       equalTo: topAnchor
     )
 
+    // Prefer the natural row height, but leave surplus host space below the cards.
+    let preferredBottom = collectionView.bottomAnchor.constraint(equalTo: bottomAnchor)
+    preferredBottom.priority = .defaultLow - 1
     let constraints: [NSLayoutConstraint] = [
       titleLeadingConstraint,
       titleTrailingConstraint,
       collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
       collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
-      collectionView.bottomAnchor.constraint(equalTo: bottomAnchor),
+      preferredBottom,
       collectionHeightConstraint,
     ]
     NSLayoutConstraint.activate(constraints)
@@ -591,6 +594,18 @@ extension MoreAppsView: UICollectionViewDelegate {
       with coordinator: UIFocusAnimationCoordinator
     ) {
       updateFocusedApp(at: context.nextFocusedIndexPath)
+      if let indexPath = context.nextFocusedIndexPath {
+        revealFocusedCard(at: indexPath, animated: !UIAccessibility.isReduceMotionEnabled)
+      }
+    }
+
+    func revealFocusedCard(at indexPath: IndexPath, animated: Bool) {
+      guard let item = collectionView.layoutAttributesForItem(at: indexPath) else { return }
+      let insets = flowLayout.sectionInset
+      let margin = min(insets.left, insets.right)
+      let target = item.frame.insetBy(dx: -margin, dy: 0)
+      guard !collectionView.bounds.contains(target) else { return }
+      collectionView.scrollRectToVisible(target, animated: animated)
     }
   #endif
 

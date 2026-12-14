@@ -175,7 +175,9 @@ final class MoreAppCardCell: UICollectionViewCell {
       UIImage(
         systemName: configuration.placeholderSystemImageName
       ) ?? UIImage(systemName: "app")
-    initialLabel.text = app.name.first(where: { !$0.isWhitespace }).map { String($0).uppercased() }
+    initialLabel.text = app.name.first(where: { !$0.isWhitespace })
+      .flatMap { String($0).localizedUppercase.first }
+      .map(String.init)
     initialLabel.isHidden = true
     iconImageView.image = placeholder
     iconImageView.tintColor = .secondaryLabel
