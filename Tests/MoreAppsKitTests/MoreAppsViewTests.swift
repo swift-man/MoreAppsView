@@ -486,7 +486,7 @@ struct MoreAppsViewTests {
     view.setApps([TestFixtures.app(platforms: [.current])])
     await Task.yield()
 
-    let collectionView = view.subviews
+    let collectionView = view.viewportSubviews
       .compactMap { $0 as? UICollectionView }
       .first!
     view.collectionView(
@@ -515,7 +515,7 @@ struct MoreAppsViewTests {
     view?.setApps([app])
     await Task.yield()
 
-    weak let collectionView = view?.subviews
+    weak let collectionView = view?.viewportSubviews
       .compactMap { $0 as? UICollectionView }
       .first
     var deliveredEventCount = 0

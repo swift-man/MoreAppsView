@@ -71,7 +71,7 @@ struct MoreAppsCardDesignTests {
   @Test
   func unavailableWidthCollapsesRowAndRestoresCurrentHeight() async throws {
     let view = MoreAppsView(configuration: .init(showsTitle: false))
-    let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
+    let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
     let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
     view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
     let applied = AsyncTestSignal()
@@ -150,8 +150,8 @@ struct MoreAppsCardDesignTests {
   @Test
   func titleGapCollapsesAndReturnsWithCardRow() throws {
     let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
-    let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-    let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
+    let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+    let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
     let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
     let minimum = MoreAppsCardMetrics.minimumWidth + 32
     for width in [minimum, minimum - 1, minimum] {
@@ -231,7 +231,7 @@ struct MoreAppsCardDesignTests {
       row.layoutIfNeeded()
       row.frame.size.height = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
       row.layoutIfNeeded()
-      let list = try #require(row.subviews.compactMap { $0 as? UICollectionView }.first)
+      let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
       list.setContentOffset(CGPoint(x: 250, y: 0), animated: false)
       list.layoutIfNeeded()
       let item = try #require(list.layoutAttributesForItem(at: IndexPath(item: 1, section: 0)))
@@ -253,8 +253,8 @@ struct MoreAppsCardDesignTests {
       let first = MoreAppsView()
       let second = MoreAppsView()
       let background = MoreAppsFocusedBackgroundView()
-      let firstTitle = try #require(first.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-      let secondTitle = try #require(second.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      let firstTitle = try #require(first.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      let secondTitle = try #require(second.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
       first.focusedBackgroundView = background
       second.focusedBackgroundView = background
       #expect(first.focusedBackgroundView == nil)
@@ -347,7 +347,7 @@ struct MoreAppsCardDesignTests {
     @Test
     func releasedBackgroundRestoresTitleWithoutExplicitDetach() async throws {
       let view = MoreAppsView()
-      let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
       var background: MoreAppsFocusedBackgroundView? = MoreAppsFocusedBackgroundView()
       view.focusedBackgroundView = background
       #expect(title.showsBackdrop)
@@ -364,7 +364,7 @@ struct MoreAppsCardDesignTests {
     func backdropFollowsBackgroundAttachment() throws {
       let view = MoreAppsView()
       let background = MoreAppsFocusedBackgroundView()
-      let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
       view.focusedBackgroundView = background
       #expect(title.showsBackdrop)
       #expect(title.textColor == .white)

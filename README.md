@@ -411,7 +411,9 @@ trusted custom deep-link schemes, selection behavior, and placeholder SF Symbol.
 The card row hides when the space after horizontal insets cannot fit the
 icon and its margins (84 pt on iOS, 124 pt on tvOS). The row height and the
 gap below the optional title collapse to zero. When space returns, the row
-resizes for the current width and text size.
+resizes for the current width and text size. If a UIKit host fixes the height
+below the natural content height, the title and row scroll vertically together
+inside the view. Cards still scroll horizontally.
 
 The symbol remains during loading or after cancellation.
 Missing or failed icons use the app's first

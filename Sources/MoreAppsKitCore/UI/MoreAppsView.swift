@@ -59,6 +59,7 @@ public final class MoreAppsView: UIView {
   private var configuration: MoreAppsConfiguration
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
+  private let viewport = UIScrollView()
   private let collectionView: UICollectionView
   private let titleLabel = MoreAppsTitleLabel()
   private let store: StoreOf<MoreAppsFeature>
@@ -257,8 +258,17 @@ public final class MoreAppsView: UIView {
   }
 
   private func setUpViews() {
-    clipsToBounds = false
+    clipsToBounds = true
     isHidden = configuration.hidesWhenEmpty
+
+    viewport.translatesAutoresizingMaskIntoConstraints = false
+    viewport.contentInsetAdjustmentBehavior = .never
+    #if os(iOS)
+      viewport.scrollsToTop = false
+    #endif
+    addSubview(viewport)
+    let content = viewport.contentLayoutGuide
+    let frameGuide = viewport.frameLayoutGuide
 
     titleLabel.translatesAutoresizingMaskIntoConstraints = false
     titleLabel.font = .preferredFont(forTextStyle: .title3)
@@ -272,7 +282,7 @@ public final class MoreAppsView: UIView {
         bundle: .module
       )
     titleLabel.isHidden = !configuration.showsTitle
-    addSubview(titleLabel)
+    viewport.addSubview(titleLabel)
 
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.backgroundColor = .clear
@@ -288,7 +298,7 @@ public final class MoreAppsView: UIView {
     #if os(tvOS)
       collectionView.remembersLastFocusedIndexPath = true
     #endif
-    addSubview(collectionView)
+    viewport.addSubview(collectionView)
 
     let collectionHeightConstraint = collectionView.heightAnchor.constraint(
       equalToConstant: 128
@@ -296,31 +306,37 @@ public final class MoreAppsView: UIView {
     self.collectionHeightConstraint = collectionHeightConstraint
 
     titleLeadingConstraint = titleLabel.leadingAnchor.constraint(
-      equalTo: leadingAnchor,
+      equalTo: content.leadingAnchor,
       constant: configuration.contentInsets.leading
     )
     titleTrailingConstraint = titleLabel.trailingAnchor.constraint(
-      lessThanOrEqualTo: trailingAnchor,
+      lessThanOrEqualTo: content.trailingAnchor,
       constant: -configuration.contentInsets.trailing
     )
-    titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: topAnchor)
+    titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: content.topAnchor)
     collectionTopToTitleConstraint = collectionView.topAnchor.constraint(
       equalTo: titleLabel.bottomAnchor,
       constant: Self.titleSpacing
     )
     collectionTopConstraint = collectionView.topAnchor.constraint(
-      equalTo: topAnchor
+      equalTo: content.topAnchor
     )
 
-    // Prefer the natural row height, but leave surplus host space below the cards.
-    let preferredBottom = collectionView.bottomAnchor.constraint(equalTo: bottomAnchor)
-    preferredBottom.priority = .defaultLow - 1
+    // Size to the full content unless the host constrains the viewport.
+    let preferredHeight = frameGuide.heightAnchor.constraint(equalTo: content.heightAnchor)
+    preferredHeight.priority = .defaultLow - 1
     let constraints: [NSLayoutConstraint] = [
+      viewport.topAnchor.constraint(equalTo: topAnchor),
+      viewport.bottomAnchor.constraint(equalTo: bottomAnchor),
+      viewport.leadingAnchor.constraint(equalTo: leadingAnchor),
+      viewport.trailingAnchor.constraint(equalTo: trailingAnchor),
+      content.widthAnchor.constraint(equalTo: frameGuide.widthAnchor),
+      preferredHeight,
       titleLeadingConstraint,
       titleTrailingConstraint,
-      collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
-      preferredBottom,
+      collectionView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      collectionView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      collectionView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
       collectionHeightConstraint,
     ]
     NSLayoutConstraint.activate(constraints)
