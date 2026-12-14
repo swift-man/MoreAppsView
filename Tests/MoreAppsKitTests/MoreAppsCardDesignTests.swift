@@ -206,6 +206,33 @@ struct MoreAppsCardDesignTests {
 
   #if os(tvOS)
     @Test
+    func partiallyScrolledCardsAreClippedWithinHost() async throws {
+      let host = UIView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+      let row = MoreAppsView(configuration: .init(showsTitle: false))
+      let neighbor = UIView(frame: CGRect(x: 500, y: 0, width: 300, height: 600))
+      host.addSubview(neighbor)
+      host.addSubview(row)
+      row.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+      let applied = AsyncTestSignal()
+      row.snapshotDidApply = { applied.signal() }
+      row.setApps(
+        ["first", "second"].map {
+          TestFixtures.app(id: $0, bundleIdentifier: "example." + $0, platforms: [.tvOS])
+        })
+      await applied.wait()
+      row.layoutIfNeeded()
+      row.frame.size.height = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+      row.layoutIfNeeded()
+      let list = try #require(row.subviews.compactMap { $0 as? UICollectionView }.first)
+      list.setContentOffset(CGPoint(x: 250, y: 0), animated: false)
+      list.layoutIfNeeded()
+      let item = try #require(list.layoutAttributesForItem(at: IndexPath(item: 1, section: 0)))
+      #expect(list.convert(item.frame, to: host).intersects(neighbor.frame))
+      #expect(list.clipsToBounds)
+      #expect(list.convert(list.bounds, to: host).maxX <= neighbor.frame.minX)
+    }
+
+    @Test
     func transferringArtworkRestoresPreviousTitle() throws {
       let first = MoreAppsView()
       let second = MoreAppsView()
@@ -285,7 +312,7 @@ struct MoreAppsCardDesignTests {
         traits: UITraitCollection(), availableWidth: 500 - 32, showsSubtitle: true
       )
       #expect(metrics.size.width == 468)
-      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, edgeInset: 16, reduceMotion: false) == 1.05)
+      #expect(MoreAppsCardMetrics.focusScale(width: 468, spacing: 26, edgeInset: 32, reduceMotion: false) == 1.05)
       let cell = MoreAppCardCell(frame: CGRect(origin: .zero, size: metrics.size))
       cell.configure(
         with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,

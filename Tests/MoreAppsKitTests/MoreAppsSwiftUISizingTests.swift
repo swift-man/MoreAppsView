@@ -13,6 +13,40 @@ import UIKit
 
 @MainActor
 struct MoreAppsSwiftUISizingTests {
+  private struct Marker: UIViewRepresentable {
+    let view: UIView
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+  }
+
+  @Test
+  func siblingMovesWhenCatalogChanges() {
+    let marker = UIView()
+    func content(_ apps: [MoreApp]) -> some View {
+      VStack(spacing: 0) {
+        MoreAppsSwiftUIView(apps: apps)
+        Marker(view: marker).frame(height: 10)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    let host = UIHostingController(rootView: content([]))
+    host.safeAreaRegions = []
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 1000))
+    window.rootViewController = host
+    window.isHidden = false
+    defer { window.isHidden = true }
+    func markerY() -> CGFloat {
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      return marker.convert(marker.bounds, to: host.view).minY
+    }
+    let initial = markerY()
+    host.rootView = content([TestFixtures.app(platforms: [.current])])
+    #expect(markerY() > initial)
+    host.rootView = content([])
+    #expect(markerY() == initial)
+  }
+
   @Test
   func filteredCatalogCollapsesAndRestoresAtSameWidth() {
     let other: MoreAppsPlatform = .current == .iOS ? .tvOS : .iOS

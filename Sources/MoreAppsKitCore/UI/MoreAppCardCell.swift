@@ -345,8 +345,8 @@ final class MoreAppCardCell: UICollectionViewCell {
         self, selector: #selector(reduceMotionDidChange(_:)),
         name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil
       )
-      layer.shadowRadius = 14
-      layer.shadowOffset = CGSize(width: 0, height: 7)
+      layer.shadowRadius = MoreAppsCardMetrics.shadowRadius
+      layer.shadowOffset = CGSize(width: 0, height: MoreAppsCardMetrics.shadowOffset)
       contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: traitCollection).cgColor
       registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
         (cell: MoreAppCardCell, _) in

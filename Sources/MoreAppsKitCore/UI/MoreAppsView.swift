@@ -278,11 +278,7 @@ public final class MoreAppsView: UIView {
     collectionView.backgroundColor = .clear
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.alwaysBounceHorizontal = true
-    #if os(tvOS)
-      collectionView.clipsToBounds = false
-    #else
-      collectionView.clipsToBounds = true
-    #endif
+    collectionView.clipsToBounds = true
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.delegate = self
     collectionView.register(
@@ -520,7 +516,7 @@ public final class MoreAppsView: UIView {
       collectionView.isHidden = true
       return
     }
-    let focusPadding = MoreAppsCardMetrics.focusPadding
+    let focusPadding = MoreAppsCardMetrics.focusPadding(for: cardSize.height)
     let direction = effectiveUserInterfaceLayoutDirection
     let left =
       direction == .rightToLeft
@@ -548,7 +544,7 @@ public final class MoreAppsView: UIView {
     let card = MoreAppsCardMetrics(
       traits: traitCollection, availableWidth: available, showsSubtitle: configuration.showsSubtitle
     ).size
-    let height = card.height + insets.top + insets.bottom + 2 * MoreAppsCardMetrics.focusPadding
+    let height = card.height + insets.top + insets.bottom + 2 * MoreAppsCardMetrics.focusPadding(for: card.height)
     return (card, height, Self.titleSpacing)
   }
 

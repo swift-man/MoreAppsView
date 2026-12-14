@@ -19,18 +19,25 @@ struct MoreAppsCardMetrics {
   let size: CGSize
   #if os(tvOS)
     static let iconSize: CGFloat = 96
-    static let focusPadding: CGFloat = 20
+    static let shadowRadius: CGFloat = 8
+    static let shadowOffset: CGFloat = 5
+    private static let maximumGrowth: CGFloat = 0.05
+
+    static func focusPadding(for height: CGFloat) -> CGFloat {
+      ceil(height * maximumGrowth / 2 + (shadowRadius + shadowOffset) * (1 + maximumGrowth))
+    }
     static let maximumWidth: CGFloat = 600
 
     static func focusScale(width: CGFloat, spacing: CGFloat, edgeInset: CGFloat, reduceMotion: Bool) -> CGFloat {
       guard !reduceMotion, width > 0 else { return 1 }
       // Centered scaling consumes half the extra width on each side.
-      let growth = max(0, min(spacing - 2, 2 * edgeInset))
-      return 1 + min(0.05, growth / width)
+      let shadowSpace = min(edgeInset / 2, shadowRadius * (1 + maximumGrowth))
+      let growth = max(0, min(spacing - 2, 2 * (edgeInset - shadowSpace)))
+      return 1 + min(maximumGrowth, growth / width)
     }
   #else
     static let iconSize: CGFloat = 56
-    static let focusPadding: CGFloat = 0
+    static func focusPadding(for height: CGFloat) -> CGFloat { 0 }
   #endif
 
   static func stacksContent(width: CGFloat, traits: UITraitCollection) -> Bool {
