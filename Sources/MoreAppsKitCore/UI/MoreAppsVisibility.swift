@@ -35,6 +35,11 @@ final class MoreAppsVisibility {
       observe(view, \.center, changed)
       observe(view, \.frame, changed)
       observe(view, \.transform, changed)
+      observations.append(
+        view.layer.observe(\.speed, options: [.old, .new]) { _, change in
+          guard change.oldValue != change.newValue else { return }
+          MainActor.assumeIsolated { changed() }
+        })
       ancestor = view.superview
     }
   }
@@ -61,10 +66,10 @@ final class MoreAppsVisibility {
     }
   }
 
-  func isVisible(_ frame: CGRect, in list: UICollectionView) -> Bool {
-    guard let window = list.window else { return false }
-    var polygon = MoreAppsVisiblePolygon(frame)
-    var view: UIView = list
+  func isVisible(_ card: UIView) -> Bool {
+    guard let window = card.window else { return false }
+    var polygon = MoreAppsVisiblePolygon(card.bounds)
+    var view = card
     while true {
       guard !view.isHidden else { return false }
       let layer = view.layer
@@ -79,13 +84,15 @@ final class MoreAppsVisibility {
       }
       let displayed: CALayer
       if !animations.isEmpty {
-        if animations.contains(where: Self.needsRecheck) { recheckAnimation() }
+        if animations.contains(where: { Self.needsRecheck($0, on: layer) }) { recheckAnimation() }
         guard let presentation = layer.presentation() else { return false }
         displayed = presentation
       } else {
         displayed = layer
       }
-      guard displayed.opacity > 0 else { return false }
+      // A retained fade to zero can leave a tiny interpolation residue on the presentation layer.
+      guard displayed.opacity > (displayed === layer ? 0 : 0.0001) else { return false }
+      if view === card { polygon = MoreAppsVisiblePolygon(displayed.bounds) }
       if view.clipsToBounds || view === window {
         guard polygon.clip(to: displayed.bounds) else { return false }
       }
@@ -96,10 +103,28 @@ final class MoreAppsVisibility {
     }
   }
 
-  // Perpetual effects are sampled on host changes, never on a permanent timer.
-  nonisolated static func needsRecheck(_ animation: CAAnimation) -> Bool {
-    animation.repeatCount < Float.greatestFiniteMagnitude
-      && animation.repeatDuration < Double.greatestFiniteMagnitude
-      && animation.duration.isFinite && animation.speed != 0
+  // Retained animations still affect presentation after their active interval ends.
+  static func needsRecheck(_ animation: CAAnimation, on layer: CALayer, now: CFTimeInterval = CACurrentMediaTime())
+    -> Bool
+  {
+    guard animation.repeatCount < Float.greatestFiniteMagnitude,
+      animation.repeatDuration < Double.greatestFiniteMagnitude,
+      animation.duration.isFinite, animation.speed != 0
+    else { return false }
+    var speed = Double(animation.speed)
+    var ancestor: CALayer? = layer
+    while let current = ancestor {
+      speed *= Double(current.speed)
+      ancestor = current.superlayer
+    }
+    guard speed.isFinite, speed != 0 else { return false }
+    let cycle = animation.duration * (animation.autoreverses ? 2 : 1)
+    let span =
+      animation.repeatDuration > 0
+      ? animation.repeatDuration
+      : cycle * (animation.repeatCount > 0 ? Double(animation.repeatCount) : 1)
+    let local = layer.convertTime(now, from: nil)
+    let elapsed = (local - animation.beginTime) * Double(animation.speed) + animation.timeOffset
+    return speed > 0 ? elapsed < span : elapsed > 0
   }
 }

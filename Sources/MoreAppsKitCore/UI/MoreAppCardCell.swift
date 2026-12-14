@@ -61,7 +61,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     private var edgeInset: CGFloat = 0
   #endif
   private var imageTask: Task<Void, Never>?
-  private var representedAppID: MoreApp.ID?
+  private(set) var representedAppID: MoreApp.ID?
 
   override init(frame: CGRect) {
     super.init(frame: frame)

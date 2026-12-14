@@ -700,9 +700,10 @@ extension MoreAppsView: UICollectionViewDelegate {
     guard !isHidden, !collectionView.isHidden,
       let appID = dataSource?.itemIdentifier(for: indexPath),
       !store.impressedAppIDs.contains(appID),
-      let item = collectionView.layoutAttributesForItem(at: indexPath)
+      let cell = collectionView.cellForItem(at: indexPath) as? MoreAppCardCell,
+      cell.representedAppID == appID
     else { return }
-    guard visibility.isVisible(item.frame, in: collectionView) else { return }
+    guard visibility.isVisible(cell) else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }

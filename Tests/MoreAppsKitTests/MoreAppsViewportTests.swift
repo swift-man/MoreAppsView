@@ -81,30 +81,59 @@ struct MoreAppsViewportTests {
     host.transform = CGAffineTransform(rotationAngle: .pi / 4)
     host.center = CGPoint(x: -50, y: -50)
     #expect(list.convert(list.bounds, to: window).intersects(window.bounds))
-    #expect(!visibility.isVisible(list.bounds, in: list))
+    #expect(!visibility.isVisible(list))
     host.center = CGPoint(x: -30, y: -30)
-    #expect(visibility.isVisible(list.bounds, in: list))
+    #expect(visibility.isVisible(list))
   }
 
   @Test
   func perpetualEffectsDoNotScheduleRechecks() {
+    let layer = CALayer()
     let animation = CABasicAnimation(keyPath: "opacity")
     animation.duration = 1
-    #expect(MoreAppsVisibility.needsRecheck(animation))
+    #expect(MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
     animation.repeatCount = .infinity
-    #expect(!MoreAppsVisibility.needsRecheck(animation))
+    #expect(!MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
     animation.repeatCount = 0
     animation.repeatDuration = .infinity
-    #expect(!MoreAppsVisibility.needsRecheck(animation))
+    #expect(!MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
   }
 
   @Test
-  func delayedFadeWaitsForDisplayedOpacity() async throws {
+  func retainedAnimationStopsAtLocalEndAndDuringAncestorPause() throws {
+    let parent = CALayer()
+    let layer = CALayer()
+    parent.addSublayer(layer)
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 1
+    fade.toValue = 0
+    fade.duration = 2
+    fade.beginTime = 10
+    fade.isRemovedOnCompletion = false
+    fade.fillMode = .forwards
+    layer.add(fade, forKey: "fade")
+    let retained = try #require(layer.animation(forKey: "fade"))
+    #expect(MoreAppsVisibility.needsRecheck(retained, on: layer, now: 11))
+    parent.speed = 0
+    parent.timeOffset = 11
+    #expect(!MoreAppsVisibility.needsRecheck(retained, on: layer, now: 11))
+    parent.speed = 1
+    parent.timeOffset = 0
+    #expect(!MoreAppsVisibility.needsRecheck(retained, on: layer, now: 12))
+    #expect(layer.animation(forKey: "fade") != nil)
+  }
+
+  enum Transition: CaseIterable, Sendable {
+    case hostFade, cellFade, cellSlide
+  }
+
+  @Test(arguments: Transition.allCases)
+  func delayedTransitionWaitsForDisplayedCell(transition: Transition) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
     row.frame = host.bounds
-    host.alpha = 0
+    host.isHidden = true
     window.addSubview(host)
     host.addSubview(row)
     window.isHidden = false
@@ -121,21 +150,43 @@ struct MoreAppsViewportTests {
     await applied.wait()
     row.layoutIfNeeded()
     await row.waitForPendingImpressions()
+    let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
+    let cell = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)))
+    let target: UIView = transition == .hostFade ? host : cell
+    if transition == .cellSlide {
+      target.transform = CGAffineTransform(translationX: 1000, y: 0)
+    } else {
+      target.alpha = 0
+    }
+    host.isHidden = false
     CATransaction.flush()
+    await row.waitForPendingImpressions()
+    #expect(events.isEmpty)
     // Hold the layer clock inside the delay, even on a slow test runner.
     let pausedTime = host.layer.convertTime(CACurrentMediaTime(), from: nil)
     host.layer.speed = 0
     host.layer.timeOffset = pausedTime
-    UIView.animate(withDuration: 0.2, delay: 0.5, options: []) { host.alpha = 1 }
+    UIView.animate(withDuration: 0.2, delay: 0.5, options: []) {
+      if transition == .cellSlide {
+        target.transform = .identity
+      } else {
+        target.alpha = 1
+      }
+    }
     CATransaction.flush()
     await row.waitForPendingImpressions()
-    try #require(host.layer.presentation()?.opacity == 0)
+    let displayed = try #require(target.layer.presentation())
+    if transition == .cellSlide {
+      #expect(displayed.transform.m41 > list.bounds.width)
+    } else {
+      #expect(displayed.opacity == 0)
+    }
     #expect(events.isEmpty)
     host.layer.speed = 1
     host.layer.timeOffset = 0
     host.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
     await delivered.wait()
-    #expect((host.layer.presentation() ?? host.layer).opacity > 0)
+    #expect((target.layer.presentation() ?? target.layer).opacity > 0)
     #expect(events == [.impression(appID: "sample")])
   }
 
