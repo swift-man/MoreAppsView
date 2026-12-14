@@ -73,6 +73,7 @@ struct MoreAppsCardMetrics {
   }
 
   // Share measurements across rows while bounding storage during width animations.
+  // Captions use the package bundle's fixed launch language, not a per-row locale.
   private static var actionMeasurements: [(width: CGFloat, font: UIFont, height: CGFloat)] = []
 
   // All cards in a row share one height, even when their destinations differ.

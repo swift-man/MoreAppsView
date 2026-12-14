@@ -396,8 +396,10 @@ current storefront, or the app was installed.
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
 events. An impression requires the card to intersect the window and every
 clipping ancestor, including host scroll views. Visibility is rechecked when
-the row or an ancestor moves, transforms, changes its hidden state or crosses
-zero opacity. During UIKit fades, impressions use the displayed opacity.
+the row or an ancestor moves, transforms, changes its clipping or hidden state,
+or crosses zero opacity. Rotated cards must have visible area after clipping.
+During UIKit fades, impressions use the displayed opacity. Perpetual animations
+are sampled on visibility changes rather than continuously.
 An impression is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
 new provider load, begins a new impression session.

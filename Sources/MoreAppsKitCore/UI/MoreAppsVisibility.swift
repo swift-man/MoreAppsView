@@ -25,6 +25,7 @@ final class MoreAppsVisibility {
     var ancestor: UIView? = row
     while let view = ancestor {
       observe(view, \.isHidden, changed)
+      observe(view, \.clipsToBounds, changed)
       observations.append(
         view.observe(\.alpha, options: [.old, .new]) { _, change in
           guard (change.oldValue == 0) != (change.newValue == 0) else { return }
@@ -62,20 +63,23 @@ final class MoreAppsVisibility {
 
   func isVisible(_ frame: CGRect, in list: UICollectionView) -> Bool {
     guard let window = list.window else { return false }
-    var rect = frame
+    var polygon = MoreAppsVisiblePolygon(frame)
     var view: UIView = list
     while true {
       guard !view.isHidden else { return false }
       let layer = view.layer
-      let animated =
-        layer.animationKeys()?.contains { key in
-          let path = (layer.animation(forKey: key) as? CAPropertyAnimation)?.keyPath ?? key
-          return path == "opacity" || path.hasPrefix("position") || path.hasPrefix("transform")
+      let animations = (layer.animationKeys() ?? []).compactMap { key -> CAAnimation? in
+        guard let animation = layer.animation(forKey: key) else { return nil }
+        let path = (animation as? CAPropertyAnimation)?.keyPath ?? key
+        guard
+          path == "opacity" || path.hasPrefix("position") || path.hasPrefix("transform")
             || path.hasPrefix("bounds")
-        } == true
+        else { return nil }
+        return animation
+      }
       let displayed: CALayer
-      if animated {
-        recheckAnimation()
+      if !animations.isEmpty {
+        if animations.contains(where: Self.needsRecheck) { recheckAnimation() }
         guard let presentation = layer.presentation() else { return false }
         displayed = presentation
       } else {
@@ -83,13 +87,19 @@ final class MoreAppsVisibility {
       }
       guard displayed.opacity > 0 else { return false }
       if view.clipsToBounds || view === window {
-        rect = rect.intersection(displayed.bounds)
-        guard !rect.isEmpty else { return false }
+        guard polygon.clip(to: displayed.bounds) else { return false }
       }
       if view === window { return true }
       guard let parent = view.superview else { return false }
-      rect = displayed.convert(rect, to: displayed.superlayer)
+      polygon.convert { displayed.convert($0, to: displayed.superlayer) }
       view = parent
     }
+  }
+
+  // Perpetual effects are sampled on host changes, never on a permanent timer.
+  nonisolated static func needsRecheck(_ animation: CAAnimation) -> Bool {
+    animation.repeatCount < Float.greatestFiniteMagnitude
+      && animation.repeatDuration < Double.greatestFiniteMagnitude
+      && animation.duration.isFinite && animation.speed != 0
   }
 }

@@ -21,7 +21,7 @@ extension MoreAppsView {
 @MainActor
 struct MoreAppsViewportTests {
   enum Reveal: CaseIterable, Sendable {
-    case hidden, opacity, position, transform
+    case hidden, opacity, position, transform, clipping
   }
 
   @Test(arguments: Reveal.allCases)
@@ -30,6 +30,10 @@ struct MoreAppsViewportTests {
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
     row.frame = host.bounds
+    if change == .clipping {
+      host.frame.size.height = 50
+      row.frame.origin.y = 80
+    }
     window.addSubview(host)
     host.addSubview(row)
     window.isHidden = false
@@ -37,6 +41,7 @@ struct MoreAppsViewportTests {
     func setVisible(_ visible: Bool) {
       switch change {
       case .hidden: host.isHidden = !visible
+      case .clipping: host.clipsToBounds = !visible
       case .opacity: host.alpha = visible ? 1 : 0
       case .position: host.center.x = visible ? 250 : 1000
       case .transform:
@@ -64,6 +69,36 @@ struct MoreAppsViewportTests {
   }
 
   @Test
+  func rotatedCardRequiresMoreThanBoundingBoxOverlap() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let list = UICollectionView(frame: host.bounds, collectionViewLayout: UICollectionViewFlowLayout())
+    window.addSubview(host)
+    host.addSubview(list)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let visibility = MoreAppsVisibility()
+    host.transform = CGAffineTransform(rotationAngle: .pi / 4)
+    host.center = CGPoint(x: -50, y: -50)
+    #expect(list.convert(list.bounds, to: window).intersects(window.bounds))
+    #expect(!visibility.isVisible(list.bounds, in: list))
+    host.center = CGPoint(x: -30, y: -30)
+    #expect(visibility.isVisible(list.bounds, in: list))
+  }
+
+  @Test
+  func perpetualEffectsDoNotScheduleRechecks() {
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.duration = 1
+    #expect(MoreAppsVisibility.needsRecheck(animation))
+    animation.repeatCount = .infinity
+    #expect(!MoreAppsVisibility.needsRecheck(animation))
+    animation.repeatCount = 0
+    animation.repeatDuration = .infinity
+    #expect(!MoreAppsVisibility.needsRecheck(animation))
+  }
+
+  @Test
   func delayedFadeWaitsForDisplayedOpacity() async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
@@ -87,11 +122,18 @@ struct MoreAppsViewportTests {
     row.layoutIfNeeded()
     await row.waitForPendingImpressions()
     CATransaction.flush()
+    // Hold the layer clock inside the delay, even on a slow test runner.
+    let pausedTime = host.layer.convertTime(CACurrentMediaTime(), from: nil)
+    host.layer.speed = 0
+    host.layer.timeOffset = pausedTime
     UIView.animate(withDuration: 0.2, delay: 0.5, options: []) { host.alpha = 1 }
     CATransaction.flush()
     await row.waitForPendingImpressions()
     try #require(host.layer.presentation()?.opacity == 0)
     #expect(events.isEmpty)
+    host.layer.speed = 1
+    host.layer.timeOffset = 0
+    host.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
     await delivered.wait()
     #expect((host.layer.presentation() ?? host.layer).opacity > 0)
     #expect(events == [.impression(appID: "sample")])
