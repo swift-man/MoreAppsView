@@ -87,7 +87,7 @@ struct MoreAppsCardDesignTests {
       proposed, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
     )
     #expect(measured.height > 0)
-    #expect(view.systemLayoutSizeFitting(proposed) == measured)
+    #expect(view.systemLayoutSizeFitting(proposed).height == 0)
     #expect(collection.isHidden)
     #expect(layout.itemSize == validSize)
     view.bounds.size.width = minimumHostWidth
@@ -99,6 +99,21 @@ struct MoreAppsCardDesignTests {
     #expect(measured.height == expectedHeight)
     #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expectedHeight)
     #expect(collection.numberOfItems(inSection: 0) == 1)
+  }
+
+  @Test
+  func singleArgumentFittingRespectsRequiredHostWidth() {
+    let view = MoreAppsView(configuration: .init(showsTitle: false, hidesWhenEmpty: false))
+    view.translatesAutoresizingMaskIntoConstraints = false
+    view.widthAnchor.constraint(equalToConstant: 500).isActive = true
+    view.bounds.size.width = 500
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+
+    let measured = view.systemLayoutSizeFitting(CGSize(width: 100, height: 0))
+    #expect(measured.width == 500)
+    #expect(measured.height > 0)
+    #expect(measured == view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize))
   }
 
   @Test

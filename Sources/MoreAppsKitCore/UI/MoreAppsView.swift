@@ -543,15 +543,8 @@ public final class MoreAppsView: UIView {
     return (card, height, Self.titleSpacing)
   }
 
-  /// Measures a proposed width before the host updates this view's bounds.
-  public override func systemLayoutSizeFitting(_ targetSize: CGSize) -> CGSize {
-    guard let size = proposedSize(for: targetSize.width) else {
-      return super.systemLayoutSizeFitting(targetSize)
-    }
-    return size
-  }
-
-  /// Fits a width-constrained row without changing its visible layout.
+  /// Measures the row before layout when the host requires a specific width
+  /// and allows the height to fit. Other requests use UIKit's constraint solver.
   public override func systemLayoutSizeFitting(
     _ targetSize: CGSize,
     withHorizontalFittingPriority horizontal: UILayoutPriority,
