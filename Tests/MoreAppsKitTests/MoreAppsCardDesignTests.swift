@@ -57,7 +57,7 @@ struct MoreAppsCardDesignTests {
   }
 
   @Test
-  func unavailableWidthPreservesPreviousCardSize() async throws {
+  func unavailableWidthCollapsesRowAndRestoresCurrentHeight() async throws {
     let view = MoreAppsView(configuration: .init(showsTitle: false))
     let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
     let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
@@ -68,6 +68,7 @@ struct MoreAppsCardDesignTests {
     await applied.wait()
     view.layoutIfNeeded()
     let validSize = layout.itemSize
+    #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height > 0)
     #expect(validSize.width > 200)
     #expect(!collection.isHidden)
     try #require(collection.numberOfSections == 1)
@@ -79,13 +80,37 @@ struct MoreAppsCardDesignTests {
       view.layoutIfNeeded()
       #expect(layout.itemSize == validSize)
       #expect(collection.isHidden)
+      #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == 0)
     }
     view.bounds.size.width = minimumHostWidth
     view.setNeedsLayout()
     view.layoutIfNeeded()
     #expect(!collection.isHidden)
     #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
+    let expectedHeight = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
+    #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expectedHeight)
     #expect(collection.numberOfItems(inSection: 0) == 1)
+  }
+
+  @Test
+  func titleGapCollapsesAndReturnsWithCardRow() throws {
+    let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
+    let title = try #require(view.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+    let collection = try #require(view.subviews.compactMap { $0 as? UICollectionView }.first)
+    let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
+    let minimum = MoreAppsCardMetrics.minimumWidth + 32
+    for width in [minimum, minimum - 1, minimum] {
+      view.bounds.size.width = width
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      let height = view.systemLayoutSizeFitting(
+        CGSize(width: width, height: 0),
+        withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+      ).height
+      let row = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
+      let expected = title.intrinsicContentSize.height + (width < minimum ? 0 : row + 8)
+      #expect(abs(height - expected) < 1)
+    }
   }
 
   enum IconError: CaseIterable, Sendable {

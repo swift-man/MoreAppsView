@@ -15,6 +15,8 @@ import UIKit
 /// renders changes with a diffable data source, and owns no view-controller state.
 @MainActor
 public final class MoreAppsView: UIView {
+  private static let titleSpacing: CGFloat = 8
+
   private enum Section {
     case main
   }
@@ -305,7 +307,7 @@ public final class MoreAppsView: UIView {
     titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: topAnchor)
     collectionTopToTitleConstraint = collectionView.topAnchor.constraint(
       equalTo: titleLabel.bottomAnchor,
-      constant: 8
+      constant: Self.titleSpacing
     )
     collectionTopConstraint = collectionView.topAnchor.constraint(
       equalTo: topAnchor
@@ -504,6 +506,8 @@ public final class MoreAppsView: UIView {
     let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
     guard availableWidth >= MoreAppsCardMetrics.minimumWidth else {
       collectionView.isHidden = true
+      collectionHeightConstraint.constant = 0
+      collectionTopToTitleConstraint.constant = 0
       return
     }
     let cardSize = MoreAppsCardMetrics(
@@ -529,6 +533,7 @@ public final class MoreAppsView: UIView {
       bottom: configuration.contentInsets.bottom + focusPadding,
       right: right
     )
+    collectionTopToTitleConstraint.constant = Self.titleSpacing
     collectionHeightConstraint.constant =
       cardSize.height
       + flowLayout.sectionInset.top
