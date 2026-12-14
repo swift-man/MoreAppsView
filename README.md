@@ -394,7 +394,8 @@ current storefront, or the app was installed.
 ## Events and privacy
 
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
-events. An impression is emitted at most once per app in a data session, even when
+events. An impression requires the card to intersect both the horizontal list
+and the vertical viewport. It is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
 new provider load, begins a new impression session.
 
@@ -438,8 +439,8 @@ MoreAppsSwiftUIView(
 
 The wrapper measures the row at the width proposed by SwiftUI. With
 `hidesWhenEmpty` enabled, it reports zero height when filtering leaves no
-apps and restores the row when the catalog has visible apps again. On short
-screens, place it inside a vertical `ScrollView` to accommodate large text.
+apps and restores the row when the catalog has visible apps again. A finite
+height proposal limits the viewport so large content scrolls inside the row.
 The wrapper accepts an optional `MoreAppsPresenting` implementation when an iOS
 SwiftUI host opts into platform presentation. tvOS and direct-open behavior do
 not require a presenter.

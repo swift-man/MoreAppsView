@@ -37,6 +37,18 @@ struct MoreAppsCardDesignTests {
   }
 
   @Test
+  func voiceOverOmitsHiddenSubtitle() {
+    let cell = MoreAppCardCell(frame: .zero)
+    for visible in [false, true] {
+      cell.configure(
+        with: TestFixtures.app(platforms: [.current]), configuration: .init(showsSubtitle: visible),
+        imageLoader: MoreAppsImageLoader.shared
+      )
+      #expect(cell.accessibilityLabel?.contains("Subtitle") == visible)
+    }
+  }
+
+  @Test
   func expandedUppercaseInitialUsesOneCharacter() {
     let cell = MoreAppCardCell(frame: .zero)
     let app = MoreApp(id: "sharp-s", bundleIdentifier: "example.test", name: " ßeta", destinations: [], sortOrder: 0)

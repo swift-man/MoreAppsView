@@ -218,7 +218,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     }
     let action = String(localized: actionKey, bundle: .module)
     actionLabel.text = action
-    accessibilityLabel = [app.name, app.subtitle, action]
+    accessibilityLabel = [app.name, subtitleLabel.isHidden ? nil : app.subtitle, action]
       .compactMap { $0 }
       .filter { !$0.isEmpty }
       .joined(separator: ", ")

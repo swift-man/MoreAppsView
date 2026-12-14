@@ -20,6 +20,41 @@ struct MoreAppsSwiftUISizingTests {
   }
 
   @Test
+  func fixedHeightScrollsInsideSwiftUIFrame() throws {
+    let marker = UIView()
+    let host = UIHostingController(
+      rootView: VStack(spacing: 0) {
+        MoreAppsSwiftUIView(apps: [TestFixtures.app(platforms: [.current])])
+          .frame(width: 500, height: 80)
+        Marker(view: marker).frame(height: 10)
+      }.dynamicTypeSize(.accessibility5)
+    )
+    host.safeAreaRegions = []
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 1000))
+    window.rootViewController = host
+    window.isHidden = false
+    defer { window.isHidden = true }
+    host.view.layoutIfNeeded()
+    func findRow(in view: UIView) -> MoreAppsView? {
+      if let row = view as? MoreAppsView { return row }
+      for child in view.subviews {
+        if let row = findRow(in: child) { return row }
+      }
+      return nil
+    }
+    let row = try #require(findRow(in: host.view))
+    let viewport = try #require(row.subviews.compactMap { $0 as? UIScrollView }.first)
+    let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
+    let boundary = marker.convert(marker.bounds, to: host.view).minY
+    #expect(row.bounds.height == 80)
+    #expect(row.convert(row.bounds, to: host.view).maxY <= boundary)
+    let end = viewport.contentSize.height - viewport.bounds.height
+    try #require(end > 0)
+    viewport.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+    #expect(abs(list.convert(list.bounds, to: host.view).maxY - boundary) < 1)
+  }
+
+  @Test
   func siblingMovesWhenCatalogChanges() {
     let marker = UIView()
     func content(_ apps: [MoreApp]) -> some View {

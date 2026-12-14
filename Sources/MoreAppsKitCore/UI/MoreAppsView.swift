@@ -255,6 +255,7 @@ public final class MoreAppsView: UIView {
   public override func layoutSubviews() {
     super.layoutSubviews()
     updateLayoutMetrics()
+    recordVisibleImpressions()
   }
 
   private func setUpViews() {
@@ -263,6 +264,7 @@ public final class MoreAppsView: UIView {
 
     viewport.translatesAutoresizingMaskIntoConstraints = false
     viewport.contentInsetAdjustmentBehavior = .never
+    viewport.delegate = self
     #if os(iOS)
       viewport.scrollsToTop = false
     #endif
@@ -435,6 +437,7 @@ public final class MoreAppsView: UIView {
       snapshot,
       animatingDifferences: hasAppliedSnapshot
     ) { [weak self] in
+      self?.recordVisibleImpressions()
       self?.snapshotDidApply?()
     }
     hasAppliedSnapshot = true
@@ -636,15 +639,36 @@ extension MoreAppsView: UICollectionViewDelegate {
     store.send(.selected(appID: appID))
   }
 
+  /// Rechecks cards when either scroll view reveals new content.
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    recordVisibleImpressions()
+  }
+
+  private func recordVisibleImpressions() {
+    for indexPath in collectionView.indexPathsForVisibleItems {
+      recordImpressionIfVisible(at: indexPath)
+    }
+  }
+
   /// Records the first visible impression for an app in the current data session.
   public func collectionView(
     _ collectionView: UICollectionView,
     willDisplay cell: UICollectionViewCell,
     forItemAt indexPath: IndexPath
   ) {
-    guard let appID = dataSource.itemIdentifier(for: indexPath) else {
-      return
-    }
+    recordImpressionIfVisible(at: indexPath)
+  }
+
+  private func recordImpressionIfVisible(at indexPath: IndexPath) {
+    guard !isHidden, !collectionView.isHidden,
+      let appID = dataSource?.itemIdentifier(for: indexPath),
+      !store.impressedAppIDs.contains(appID),
+      let item = collectionView.layoutAttributesForItem(at: indexPath)
+    else { return }
+    let visible = collectionView.bounds.intersection(item.frame)
+    guard !visible.isEmpty,
+      !viewport.bounds.intersection(collectionView.convert(visible, to: viewport)).isEmpty
+    else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }

@@ -483,6 +483,8 @@ struct MoreAppsViewTests {
   @Test
   func testEventsWaitForAHandlerBeforeDelivery() async {
     let view = MoreAppsView()
+    view.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    view.layoutIfNeeded()
     view.setApps([TestFixtures.app(platforms: [.current])])
     await Task.yield()
 
@@ -510,6 +512,8 @@ struct MoreAppsViewTests {
   @Test
   func testEventDeliveryTaskDoesNotKeepViewAlive() async {
     var view: MoreAppsView? = MoreAppsView()
+    view?.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    view?.layoutIfNeeded()
     weak let weakView = view
     let app = TestFixtures.app(platforms: [.current])
     view?.setApps([app])

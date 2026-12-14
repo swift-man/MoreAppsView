@@ -73,7 +73,7 @@
       return view
     }
 
-    /// Measures the row at the proposed width, collapsing hidden catalogs.
+    /// Measures at the proposed width and limits the viewport to a finite height proposal.
     public func sizeThatFits(
       _ proposal: ProposedViewSize, uiView: MoreAppsView, context: Context
     ) -> CGSize? {
@@ -82,10 +82,14 @@
         return CGSize(width: width, height: 0)
       }
       guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-      return uiView.systemLayoutSizeFitting(
+      var size = uiView.systemLayoutSizeFitting(
         CGSize(width: width, height: 0),
         withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
       )
+      if let height = proposal.height, height.isFinite {
+        size.height = min(size.height, max(0, height))
+      }
+      return size
     }
 
     /// Synchronizes SwiftUI input with the underlying UIKit view.

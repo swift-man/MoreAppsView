@@ -72,14 +72,14 @@ struct MoreAppsCardMetrics {
     size = CGSize(width: width, height: content + 2 * Self.contentInset)
   }
 
-  // Keep only the latest measurement so animated widths cannot grow the cache.
-  private static var lastActionMeasurement: (width: CGFloat, font: UIFont, height: CGFloat)?
+  // Share measurements across rows while bounding storage during width animations.
+  private static var actionMeasurements: [(width: CGFloat, font: UIFont, height: CGFloat)] = []
 
   // All cards in a row share one height, even when their destinations differ.
   static func actionHeight(width: CGFloat, traits: UITraitCollection) -> CGFloat {
     let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
-    if let lastActionMeasurement, lastActionMeasurement.width == width, lastActionMeasurement.font == font {
-      return lastActionMeasurement.height
+    if let cached = actionMeasurements.last(where: { $0.width == width && $0.font == font }) {
+      return cached.height
     }
     let commonKeys: [String.LocalizationValue] = [
       "more_apps_open_action", "more_apps_store_action", "more_apps_unavailable",
@@ -98,7 +98,8 @@ struct MoreAppsCardMetrics {
       label.text = String(localized: key, bundle: .module)
       return max(height, ceil(label.sizeThatFits(constraint).height))
     }
-    lastActionMeasurement = (width, font, measured)
+    if actionMeasurements.count == 8 { actionMeasurements.removeFirst() }
+    actionMeasurements.append((width, font, measured))
     return measured
   }
 }
