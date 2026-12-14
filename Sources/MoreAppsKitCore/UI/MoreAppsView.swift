@@ -172,6 +172,7 @@ public final class MoreAppsView: UIView {
   public func setApps(_ apps: [MoreApp]) {
     provider = nil
     store.send(.setApps(apps))
+    updateVisibility(isEmpty: store.apps.isEmpty)
   }
 
   /// Loads and displays an app catalog from a provider.
@@ -222,13 +223,14 @@ public final class MoreAppsView: UIView {
     updateTitleLayoutConstraints()
     flowLayout.minimumInteritemSpacing = configuration.cardSpacing
     flowLayout.minimumLineSpacing = configuration.cardSpacing
-    isHidden = configuration.hidesWhenEmpty && currentOrderedApps.isEmpty
 
     if previousMaximum != configuration.maximumNumberOfItems {
       store.send(
         .setMaximumNumberOfItems(configuration.maximumNumberOfItems)
       )
     }
+
+    updateVisibility(isEmpty: store.apps.isEmpty)
 
     if previousAllowedSchemes != configuration.allowedCustomDeepLinkSchemes {
       store.send(
@@ -368,13 +370,20 @@ public final class MoreAppsView: UIView {
     }
   }
 
+  private func updateVisibility(isEmpty: Bool) {
+    let hidden = configuration.hidesWhenEmpty && isEmpty
+    guard hidden != isHidden else { return }
+    isHidden = hidden
+    invalidateIntrinsicContentSize()
+  }
+
   private func render(
     apps: [MoreApp],
     focusedAppID: MoreApp.ID?,
     focusedBackgroundImageURL: URL?,
     dataSessionID: Int
   ) {
-    isHidden = configuration.hidesWhenEmpty && apps.isEmpty
+    updateVisibility(isEmpty: apps.isEmpty)
 
     if apps != currentOrderedApps {
       applySnapshot(apps: apps)

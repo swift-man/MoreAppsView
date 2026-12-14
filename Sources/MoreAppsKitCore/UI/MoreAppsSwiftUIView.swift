@@ -73,10 +73,14 @@
       return view
     }
 
-    /// Measures the row before layout when SwiftUI proposes a finite width.
+    /// Measures the row at the proposed width, collapsing hidden catalogs.
     public func sizeThatFits(
       _ proposal: ProposedViewSize, uiView: MoreAppsView, context: Context
     ) -> CGSize? {
+      if uiView.isHidden {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0
+        return CGSize(width: width, height: 0)
+      }
       guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
       return uiView.systemLayoutSizeFitting(
         CGSize(width: width, height: 0),
