@@ -20,6 +20,29 @@ extension MoreAppsView {
 
 @MainActor
 struct MoreAppsViewportTests {
+  @Test(arguments: [true, false])
+  func fillStackPreservesNaturalRowHeight(showsTitle: Bool) {
+    let row = MoreAppsView(configuration: .init(title: "Apps", showsTitle: showsTitle, hidesWhenEmpty: false))
+    row.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    row.layoutIfNeeded()
+    let natural = row.systemLayoutSizeFitting(
+      CGSize(width: 500, height: 0), withHorizontalFittingPriority: .required,
+      verticalFittingPriority: .fittingSizeLevel
+    ).height
+    let label = UILabel()
+    label.text = "Sibling"
+    let stack = UIStackView(arrangedSubviews: [row, label])
+    stack.axis = .vertical
+    stack.distribution = .fill
+    for delta: CGFloat in [50, -5] {
+      let height = natural + label.intrinsicContentSize.height + delta
+      stack.frame = CGRect(x: 0, y: 0, width: 500, height: height)
+      stack.layoutIfNeeded()
+      #expect(abs(row.bounds.height - natural) < 1)
+      #expect(abs(label.bounds.height - (height - natural)) < 1)
+    }
+  }
+
   enum Reveal: CaseIterable, Sendable {
     case hidden, opacity, position, transform, clipping
   }
@@ -87,20 +110,23 @@ struct MoreAppsViewportTests {
   }
 
   @Test
-  func perpetualEffectsDoNotScheduleRechecks() {
+  func perpetualEffectsSampleOneCycleFromFirstObservation() {
+    let sampling = MoreAppsAnimationSampling()
     let layer = CALayer()
     let animation = CABasicAnimation(keyPath: "opacity")
     animation.duration = 1
-    #expect(MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
+    #expect(sampling.needsRecheck(animation, on: layer, now: 0.5))
     animation.repeatCount = .infinity
-    #expect(!MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
+    #expect(sampling.needsRecheck(animation, on: layer, now: 5.5))
+    #expect(!sampling.needsRecheck(animation, on: layer, now: 6.5))
     animation.repeatCount = 0
     animation.repeatDuration = .infinity
-    #expect(!MoreAppsVisibility.needsRecheck(animation, on: layer, now: 0.5))
+    #expect(!sampling.needsRecheck(animation, on: layer, now: 7))
   }
 
   @Test
   func retainedAnimationStopsAtLocalEndAndDuringAncestorPause() throws {
+    let sampling = MoreAppsAnimationSampling()
     let parent = CALayer()
     let layer = CALayer()
     parent.addSublayer(layer)
@@ -113,18 +139,18 @@ struct MoreAppsViewportTests {
     fade.fillMode = .forwards
     layer.add(fade, forKey: "fade")
     let retained = try #require(layer.animation(forKey: "fade"))
-    #expect(MoreAppsVisibility.needsRecheck(retained, on: layer, now: 11))
+    #expect(sampling.needsRecheck(retained, on: layer, now: 11))
     parent.speed = 0
     parent.timeOffset = 11
-    #expect(!MoreAppsVisibility.needsRecheck(retained, on: layer, now: 11))
+    #expect(!sampling.needsRecheck(retained, on: layer, now: 11))
     parent.speed = 1
     parent.timeOffset = 0
-    #expect(!MoreAppsVisibility.needsRecheck(retained, on: layer, now: 12))
+    #expect(!sampling.needsRecheck(retained, on: layer, now: 12))
     #expect(layer.animation(forKey: "fade") != nil)
   }
 
   enum Transition: CaseIterable, Sendable {
-    case hostFade, cellFade, cellSlide
+    case hostFade, cellFade, cellSlide, groupedFade, repeatingFade
   }
 
   @Test(arguments: Transition.allCases)
@@ -166,11 +192,25 @@ struct MoreAppsViewportTests {
     let pausedTime = host.layer.convertTime(CACurrentMediaTime(), from: nil)
     host.layer.speed = 0
     host.layer.timeOffset = pausedTime
-    UIView.animate(withDuration: 0.2, delay: 0.5, options: []) {
-      if transition == .cellSlide {
-        target.transform = .identity
-      } else {
-        target.alpha = 1
+    if transition == .groupedFade || transition == .repeatingFade {
+      let fade = CAKeyframeAnimation(keyPath: "opacity")
+      fade.values = [0, 0, 1]
+      fade.keyTimes = [0, 0.5, 1]
+      fade.duration = 0.6
+      let group = CAAnimationGroup()
+      group.animations = [fade]
+      group.duration = fade.duration
+      group.beginTime = pausedTime
+      if transition == .repeatingFade { group.repeatCount = .infinity }
+      target.alpha = 1
+      target.layer.add(group, forKey: "entrance")
+    } else {
+      UIView.animate(withDuration: 0.2, delay: 0.5, options: []) {
+        if transition == .cellSlide {
+          target.transform = .identity
+        } else {
+          target.alpha = 1
+        }
       }
     }
     CATransaction.flush()

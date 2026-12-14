@@ -399,7 +399,8 @@ clipping ancestor, including host scroll views. Visibility is rechecked when
 the row or an ancestor moves, transforms, changes its clipping or hidden state,
 or crosses zero opacity. Rotated cards must have visible area after clipping.
 During UIKit transitions, impressions use the displayed cell position and opacity.
-Paused, completed and perpetual animations do not trigger continuous checks.
+Grouped transitions use the same visibility checks. Paused and completed effects
+stop polling. Perpetual effects are sampled for one cycle from first observation.
 An impression is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
 new provider load, begins a new impression session.

@@ -344,16 +344,21 @@ public final class MoreAppsView: UIView {
       equalTo: content.topAnchor
     )
 
-    // Size to the full content unless the host constrains the viewport.
-    let preferredHeight = frameGuide.heightAnchor.constraint(equalTo: content.heightAnchor)
-    preferredHeight.priority = .defaultLow - 1
+    // Preserve the row beside ordinary labels, but allow required host heights.
+    let noStretch = frameGuide.heightAnchor.constraint(lessThanOrEqualTo: content.heightAnchor)
+    noStretch.priority = .defaultLow + 2
+    let resistCompression = frameGuide.heightAnchor.constraint(greaterThanOrEqualTo: content.heightAnchor)
+    resistCompression.priority = .defaultHigh + 1
+    titleLabel.setContentHuggingPriority(.defaultLow + 3, for: .vertical)
+    titleLabel.setContentCompressionResistancePriority(.defaultHigh + 2, for: .vertical)
     let constraints: [NSLayoutConstraint] = [
       viewport.topAnchor.constraint(equalTo: topAnchor),
       viewport.bottomAnchor.constraint(equalTo: bottomAnchor),
       viewport.leadingAnchor.constraint(equalTo: leadingAnchor),
       viewport.trailingAnchor.constraint(equalTo: trailingAnchor),
       content.widthAnchor.constraint(equalTo: frameGuide.widthAnchor),
-      preferredHeight,
+      noStretch,
+      resistCompression,
       titleLeadingConstraint,
       titleTrailingConstraint,
       collectionView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -423,6 +428,7 @@ public final class MoreAppsView: UIView {
     updateVisibility(isEmpty: apps.isEmpty)
 
     let newSession = renderedSessionID != dataSessionID
+    if newSession { visibility.resetSampling() }
     renderedSessionID = dataSessionID
     if apps != currentOrderedApps {
       applySnapshot(apps: apps)

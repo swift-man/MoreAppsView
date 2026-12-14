@@ -14,9 +14,15 @@ final class MoreAppsVisibility {
   private var observations: [NSKeyValueObservation] = []
   private var retry: Task<Void, Never>?
   private var onChange: (@MainActor () -> Void)?
+  private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
+
+  func resetSampling() {
+    sampling.removeAllObjects()
+  }
 
   func observeHosts(of row: UIView, changed: @escaping @MainActor () -> Void) {
     observations.removeAll()
+    resetSampling()
     retry?.cancel()
     retry = nil
     onChange = nil
@@ -74,17 +80,16 @@ final class MoreAppsVisibility {
       guard !view.isHidden else { return false }
       let layer = view.layer
       let animations = (layer.animationKeys() ?? []).compactMap { key -> CAAnimation? in
-        guard let animation = layer.animation(forKey: key) else { return nil }
-        let path = (animation as? CAPropertyAnimation)?.keyPath ?? key
-        guard
-          path == "opacity" || path.hasPrefix("position") || path.hasPrefix("transform")
-            || path.hasPrefix("bounds")
+        guard let animation = layer.animation(forKey: key),
+          MoreAppsAnimationSampling.affectsVisibility(animation, fallback: key)
         else { return nil }
         return animation
       }
       let displayed: CALayer
       if !animations.isEmpty {
-        if animations.contains(where: { Self.needsRecheck($0, on: layer) }) { recheckAnimation() }
+        let sample = sampling.object(forKey: card) ?? MoreAppsAnimationSampling()
+        sampling.setObject(sample, forKey: card)
+        if animations.contains(where: { sample.needsRecheck($0, on: layer) }) { recheckAnimation() }
         guard let presentation = layer.presentation() else { return false }
         displayed = presentation
       } else {
@@ -103,28 +108,4 @@ final class MoreAppsVisibility {
     }
   }
 
-  // Retained animations still affect presentation after their active interval ends.
-  static func needsRecheck(_ animation: CAAnimation, on layer: CALayer, now: CFTimeInterval = CACurrentMediaTime())
-    -> Bool
-  {
-    guard animation.repeatCount < Float.greatestFiniteMagnitude,
-      animation.repeatDuration < Double.greatestFiniteMagnitude,
-      animation.duration.isFinite, animation.speed != 0
-    else { return false }
-    var speed = Double(animation.speed)
-    var ancestor: CALayer? = layer
-    while let current = ancestor {
-      speed *= Double(current.speed)
-      ancestor = current.superlayer
-    }
-    guard speed.isFinite, speed != 0 else { return false }
-    let cycle = animation.duration * (animation.autoreverses ? 2 : 1)
-    let span =
-      animation.repeatDuration > 0
-      ? animation.repeatDuration
-      : cycle * (animation.repeatCount > 0 ? Double(animation.repeatCount) : 1)
-    let local = layer.convertTime(now, from: nil)
-    let elapsed = (local - animation.beginTime) * Double(animation.speed) + animation.timeOffset
-    return speed > 0 ? elapsed < span : elapsed > 0
-  }
 }
