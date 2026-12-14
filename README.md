@@ -189,10 +189,9 @@ final class AppsViewController: UIViewController {
 At standard text sizes, iOS cards use up to 340 points in compact layouts and
 380 in regular layouts. Accessibility sizes use up to 480 points. Cards fit
 the available width after insets. At accessibility sizes or below 220 points
-of available width, the icon moves above the text and the app name
-can span four lines, with up to three lines for the subtitle. Allow the row
-to grow vertically. Dynamic Type, semantic
-colors, VoiceOver, and touch highlighting
+of available width, the icon moves above the text and the app name can span
+four lines, with up to three lines for the subtitle. Allow the row to grow
+vertically. Dynamic Type, semantic colors, VoiceOver, and touch highlighting
 are enabled by default. With `.platformPresentation`, a successful deep link
 opens the installed app; otherwise StoreKit displays Apple's App Store overlay
 in the view controller's active window scene. If the overlay cannot load, the

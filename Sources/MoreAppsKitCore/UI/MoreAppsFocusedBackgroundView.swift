@@ -243,8 +243,10 @@ public final class MoreAppsFocusedBackgroundView: UIView {
   }
 
   func attach(ownerID: UUID, onRelease: (@MainActor @Sendable () -> Void)? = nil) {
+    let previousRelease = self.ownerID == ownerID ? nil : self.onRelease
     self.ownerID = ownerID
     self.onRelease = onRelease
+    previousRelease?()
   }
 
   func detach(ownerID: UUID) {

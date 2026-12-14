@@ -15,7 +15,7 @@ import UIKit
 /// renders changes with a diffable data source, and owns no view-controller state.
 @MainActor
 public final class MoreAppsView: UIView {
-  private static let titleSpacing: CGFloat = 8
+  static let titleSpacing: CGFloat = 8
 
   private enum Section {
     case main
@@ -43,9 +43,10 @@ public final class MoreAppsView: UIView {
       titleLabel.showsBackdrop = focusedBackgroundView != nil
       guard oldValue !== focusedBackgroundView else { return }
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
-      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) { [weak self] in
-        guard let self, self.focusedBackgroundView == nil else { return }
-        self.titleLabel.showsBackdrop = false
+      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) {
+        [weak self, weak background = focusedBackgroundView] in
+        guard let self, self.focusedBackgroundView === background else { return }
+        self.focusedBackgroundView = nil
       }
       renderFocusedBackground(
         appID: store.focusedAppID,
@@ -503,18 +504,13 @@ public final class MoreAppsView: UIView {
   }
 
   private func updateLayoutMetrics() {
-    let availableWidth = bounds.width - configuration.contentInsets.leading - configuration.contentInsets.trailing
-    guard availableWidth >= MoreAppsCardMetrics.minimumWidth else {
+    let row = rowMetrics(for: bounds.width)
+    collectionHeightConstraint.constant = row.height
+    collectionTopToTitleConstraint.constant = row.spacing
+    guard let cardSize = row.cardSize else {
       collectionView.isHidden = true
-      collectionHeightConstraint.constant = 0
-      collectionTopToTitleConstraint.constant = 0
       return
     }
-    let cardSize = MoreAppsCardMetrics(
-      traits: traitCollection,
-      availableWidth: availableWidth,
-      showsSubtitle: configuration.showsSubtitle
-    ).size
     let focusPadding = MoreAppsCardMetrics.focusPadding
     let direction = effectiveUserInterfaceLayoutDirection
     let left =
@@ -533,12 +529,51 @@ public final class MoreAppsView: UIView {
       bottom: configuration.contentInsets.bottom + focusPadding,
       right: right
     )
-    collectionTopToTitleConstraint.constant = Self.titleSpacing
-    collectionHeightConstraint.constant =
-      cardSize.height
-      + flowLayout.sectionInset.top
-      + flowLayout.sectionInset.bottom
     collectionView.isHidden = false
+  }
+
+  private func rowMetrics(for width: CGFloat) -> (cardSize: CGSize?, height: CGFloat, spacing: CGFloat) {
+    let insets = configuration.contentInsets
+    let available = width - insets.leading - insets.trailing
+    guard available >= MoreAppsCardMetrics.minimumWidth else { return (nil, 0, 0) }
+    let card = MoreAppsCardMetrics(
+      traits: traitCollection, availableWidth: available, showsSubtitle: configuration.showsSubtitle
+    ).size
+    let height = card.height + insets.top + insets.bottom + 2 * MoreAppsCardMetrics.focusPadding
+    return (card, height, Self.titleSpacing)
+  }
+
+  /// Measures a proposed width before the host updates this view's bounds.
+  public override func systemLayoutSizeFitting(_ targetSize: CGSize) -> CGSize {
+    guard let size = proposedSize(for: targetSize.width) else {
+      return super.systemLayoutSizeFitting(targetSize)
+    }
+    return size
+  }
+
+  /// Fits a width-constrained row without changing its visible layout.
+  public override func systemLayoutSizeFitting(
+    _ targetSize: CGSize,
+    withHorizontalFittingPriority horizontal: UILayoutPriority,
+    verticalFittingPriority vertical: UILayoutPriority
+  ) -> CGSize {
+    guard horizontal == .required, vertical != .required,
+      let size = proposedSize(for: targetSize.width)
+    else {
+      return super.systemLayoutSizeFitting(
+        targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+    }
+    return size
+  }
+
+  private func proposedSize(for width: CGFloat) -> CGSize? {
+    guard width > 0, width.isFinite, width != UIView.layoutFittingExpandedSize.width else { return nil }
+    let row = rowMetrics(for: width)
+    guard configuration.showsTitle else { return CGSize(width: width, height: row.height) }
+    let insets = configuration.contentInsets
+    let titleWidth = max(1, width - insets.leading - insets.trailing)
+    let title = titleLabel.sizeThatFits(CGSize(width: titleWidth, height: .greatestFiniteMagnitude))
+    return CGSize(width: width, height: title.height + row.spacing + row.height)
   }
 }
 

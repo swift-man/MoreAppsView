@@ -82,12 +82,21 @@ struct MoreAppsCardDesignTests {
       #expect(collection.isHidden)
       #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == 0)
     }
+    let proposed = CGSize(width: minimumHostWidth, height: 0)
+    let measured = view.systemLayoutSizeFitting(
+      proposed, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+    )
+    #expect(measured.height > 0)
+    #expect(view.systemLayoutSizeFitting(proposed) == measured)
+    #expect(collection.isHidden)
+    #expect(layout.itemSize == validSize)
     view.bounds.size.width = minimumHostWidth
     view.setNeedsLayout()
     view.layoutIfNeeded()
     #expect(!collection.isHidden)
     #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
     let expectedHeight = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
+    #expect(measured.height == expectedHeight)
     #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expectedHeight)
     #expect(collection.numberOfItems(inSection: 0) == 1)
   }
@@ -108,8 +117,10 @@ struct MoreAppsCardDesignTests {
         withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
       ).height
       let row = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
-      let expected = title.intrinsicContentSize.height + (width < minimum ? 0 : row + 8)
+      let expected = title.intrinsicContentSize.height + (width < minimum ? 0 : row + MoreAppsView.titleSpacing)
       #expect(abs(height - expected) < 1)
+      let actual = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+      #expect(abs(actual.height - expected) < 1)
     }
   }
 
@@ -156,6 +167,22 @@ struct MoreAppsCardDesignTests {
   }
 
   #if os(tvOS)
+    @Test
+    func transferringArtworkRestoresPreviousTitle() throws {
+      let first = MoreAppsView()
+      let second = MoreAppsView()
+      let background = MoreAppsFocusedBackgroundView()
+      let firstTitle = try #require(first.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      let secondTitle = try #require(second.subviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+      first.focusedBackgroundView = background
+      second.focusedBackgroundView = background
+      #expect(first.focusedBackgroundView == nil)
+      #expect(!firstTitle.showsBackdrop)
+      #expect(firstTitle.textColor == .label)
+      #expect(second.focusedBackgroundView === background)
+      #expect(secondTitle.showsBackdrop)
+    }
+
     @Test
     func titleBackdropFitsHostBounds() throws {
       let host = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
