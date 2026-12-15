@@ -201,8 +201,10 @@ public final class MoreAppsView: UIView {
 
   /// Requests a visibility check after adding, replacing, or removing a Core Animation
   /// effect directly on a host layer without changing a UIKit property.
+  /// Call once per change, not every frame: this restarts animation sampling.
   /// This does not start a new data session or repeat recorded impressions.
   public func refreshImpressions() {
+    visibility.resetSampling()
     scheduleImpressionCheck()
     visibility.recheckAfterLayerChange()
   }

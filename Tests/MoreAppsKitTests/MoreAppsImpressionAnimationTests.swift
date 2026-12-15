@@ -169,8 +169,8 @@ struct MoreAppsImpressionAnimationTests {
     #expect(events == [.impression(appID: "sample")])
   }
 
-  @Test
-  func seekingPausedRowRestartsExpiredOuterPulse() async throws {
+  @Test(arguments: [true, false])
+  func revealingInnerLayerRestartsExpiredOuterPulse(removeRetainedFade: Bool) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
@@ -191,12 +191,21 @@ struct MoreAppsImpressionAnimationTests {
     row.setApps([TestFixtures.app(platforms: [.current])])
     await applied.wait()
     row.layoutIfNeeded()
-    row.layer.speed = 0
-    row.layer.timeOffset = 10
     let inner = CAKeyframeAnimation(keyPath: "opacity")
-    inner.beginTime = 9
-    inner.duration = 4
-    inner.values = [0, 0, 1, 1]
+    if removeRetainedFade {
+      inner.beginTime = row.layer.convertTime(CACurrentMediaTime(), from: nil) - 3
+      inner.duration = 1
+      inner.values = [1, 0]
+      inner.fillMode = .forwards
+      inner.isRemovedOnCompletion = false
+      row.alpha = 1
+    } else {
+      row.layer.speed = 0
+      row.layer.timeOffset = 10
+      inner.beginTime = 9
+      inner.duration = 4
+      inner.values = [0, 0, 1, 1]
+    }
     row.layer.add(inner, forKey: "inner")
     let pulse = CAKeyframeAnimation(keyPath: "opacity")
     pulse.duration = pulseDuration
@@ -214,7 +223,13 @@ struct MoreAppsImpressionAnimationTests {
     CATransaction.flush()
     #expect(events.isEmpty)
     #expect(host.layer.presentation()?.opacity == 0)
-    row.layer.timeOffset = 12
+    if removeRetainedFade {
+      #expect(row.layer.animation(forKey: "inner") != nil)
+      row.layer.removeAnimation(forKey: "inner")
+      row.refreshImpressions()
+    } else {
+      row.layer.timeOffset = 12
+    }
     await delivered.wait()
     row.refreshImpressions()
     await row.waitForPendingImpressions()

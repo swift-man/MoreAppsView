@@ -412,8 +412,9 @@ Cards fully clipped by static geometry skip opacity-only polling.
 Removing a loop gives the remaining effects a fresh cycle.
 If a UIKit host adds, replaces, or removes an animation directly on a layer
 without changing a view property, call
-`moreAppsView.refreshImpressions()` immediately afterwards. This requests a
-new visibility check without clearing impressions already recorded. A one-time
+`moreAppsView.refreshImpressions()` once immediately afterwards, not every frame.
+Each call restarts animation sampling for cards that have not yet recorded
+an impression. Previously recorded impressions are preserved. A one-time
 follow-up also checks paused layers after their presentation updates.
 Call the same method if a container moves between scroll views without a
 layout pass, so the row can reconnect to its new ancestors.
