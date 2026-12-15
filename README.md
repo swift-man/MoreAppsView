@@ -404,9 +404,11 @@ During UIKit transitions, impressions use the displayed cell position and opacit
 Grouped transitions use the same visibility checks. Paused and completed effects
 stop polling. Changing a paused host layer's `timeOffset` triggers a fresh check.
 A single perpetual effect is sampled for one cycle per app and registration.
-After a finite transition, remaining loops get a fresh sampling cycle.
+After a finite transition or a host's return from zero opacity, remaining
+loops get a fresh sampling cycle.
 For multiple loops, checks extend to at least five seconds while the scene
-is active. Cards fully clipped by static geometry skip opacity-only polling.
+is active. Changing the set of loops or replacing one restarts this window.
+Cards fully clipped by static geometry skip opacity-only polling.
 If a UIKit host adds or replaces an animation directly with
 `layer.add(_:forKey:)` without changing a view property, call
 `moreAppsView.refreshImpressions()` immediately afterwards. This requests a

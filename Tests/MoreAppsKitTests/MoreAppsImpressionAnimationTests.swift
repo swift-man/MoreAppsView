@@ -15,6 +15,125 @@ import UIKit
 @MainActor
 struct MoreAppsImpressionAnimationTests {
   @Test
+  func pendingStartUsesOneStableLocalOrigin() {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.duration = 1
+    #expect(sampler.needsRecheck(fade, on: layer, now: 100))
+    #expect(!sampler.needsRecheck(fade, on: layer, now: 101))
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.duration = 1
+    pulse.repeatCount = .infinity
+    #expect(sampler.needsRecheck(pulse, on: layer, now: 100))
+    pulse.beginTime = 100.1
+    #expect(sampler.needsRecheck(pulse, on: layer, now: 101))
+    #expect(!sampler.needsRecheck(pulse, on: layer, now: 101.2))
+  }
+
+  @Test
+  func replacingLoopRestartsExpiredOverlapWindow() {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    func pulse() -> CAAnimation {
+      let animation = CABasicAnimation(keyPath: "opacity")
+      animation.duration = 1
+      animation.repeatCount = .infinity
+      return animation
+    }
+    let first = pulse()
+    var second = pulse()
+    func overlap(_ now: Double) -> Bool {
+      sampler.prepare(for: "app")
+      _ = sampler.needsRecheck(first, on: layer, key: "first", now: now)
+      _ = sampler.needsRecheck(second, on: layer, key: "second", now: now)
+      return sampler.finishPass(now: now)
+    }
+    #expect(overlap(100))
+    #expect(!overlap(105.1))
+    second = pulse()
+    #expect(overlap(106))
+    #expect(overlap(108))
+    #expect(!overlap(111.1))
+  }
+
+  @Test
+  func revealingHostRestartsExpiredCardPulse() async throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    host.alpha = 0
+    row.frame = host.bounds
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = {
+      events.append($0)
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
+    let cell = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)))
+    let pulse = CAKeyframeAnimation(keyPath: "opacity")
+    pulse.values = [0, 0, 1, 1, 0]
+    pulse.keyTimes = [0, 0.5, 0.6, 0.85, 1]
+    pulse.duration = pulseDuration
+    pulse.repeatCount = .infinity
+    cell.layer.add(pulse, forKey: "pulse")
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    try await Task.sleep(for: .seconds(pulseDuration * 2))
+    let deadline = CACurrentMediaTime() + pulseDuration * 2
+    while cell.layer.presentation()?.opacity != 0, CACurrentMediaTime() < deadline {
+      try await Task.sleep(for: .milliseconds(16))
+    }
+    #expect(events.isEmpty)
+    let displayed = try #require(cell.layer.presentation())
+    #expect(displayed.opacity == 0)
+    host.alpha = 1
+    await delivered.wait()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+  }
+
+  @Test
+  func coveredLoopStopsRecheckingWithoutExplicitFlush() async throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let card = UIView(frame: host.bounds)
+    host.alpha = 0
+    window.addSubview(host)
+    host.addSubview(card)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let visibility = MoreAppsVisibility()
+    visibility.observeHosts(of: host) { [weak visibility] in
+      _ = visibility?.isVisible(card)
+    }
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.fromValue = 0
+    pulse.toValue = 1
+    pulse.duration = 0.2
+    pulse.repeatCount = .infinity
+    card.layer.add(pulse, forKey: "pulse")
+    #expect(!visibility.isVisible(card))
+    #expect(visibility.hasPendingRecheck)
+    let deadline = CACurrentMediaTime() + 2
+    while visibility.hasPendingRecheck, CACurrentMediaTime() < deadline {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(!visibility.hasPendingRecheck)
+  }
+
+  @Test
   func staticClippingStopsOpacityPolling() {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIScrollView(frame: window.bounds)

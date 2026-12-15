@@ -22,15 +22,18 @@ final class MoreAppsAnimationSampling {
 
   private var runs: [Registration: Run] = [:]
   private var appID: String?
-  private var runningLoops = 0
+  private var runningLoops: Set<Registration> = []
+  private let pendingStarts = NSMapTable<CAAnimation, NSNumber>(
+    keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private var finiteTransition = false
   private var overlapDeadline: Double?
 
   func prepare(for id: String?) {
-    runningLoops = 0
+    runningLoops.removeAll(keepingCapacity: true)
     finiteTransition = false
     guard id != appID else { return }
     appID = id
+    pendingStarts.removeAllObjects()
     runs.removeAll()
     overlapDeadline = nil
   }
@@ -42,7 +45,11 @@ final class MoreAppsAnimationSampling {
       overlapDeadline = nil
       return true
     }
-    guard runningLoops > 1 else {
+    if runs.count != runningLoops.count {
+      runs = runs.filter { runningLoops.contains($0.key) }
+      overlapDeadline = nil
+    }
+    guard runningLoops.count > 1 else {
       overlapDeadline = nil
       return false
     }
@@ -87,19 +94,30 @@ final class MoreAppsAnimationSampling {
       ? animation.repeatDuration
       : cycle * (animation.repeatCount > 0 ? Double(animation.repeatCount) : 1)
     let local = layer.convertTime(now, from: nil)
-    let elapsed = (local - animation.beginTime) * Double(animation.speed) + animation.timeOffset
+    // Before the transaction commits, zero is not the layer's time origin.
+    // Keep a stable fallback so repeated reads cannot restart the clock.
+    var begin = animation.beginTime
+    if begin == 0 {
+      if let start = pendingStarts.object(forKey: animation) {
+        begin = start.doubleValue
+      } else {
+        begin = local
+        pendingStarts.setObject(NSNumber(value: local), forKey: animation)
+      }
+    }
+    let elapsed = (local - begin) * Double(animation.speed) + animation.timeOffset
     if animation.repeatCount >= Float.greatestFiniteMagnitude
       || animation.repeatDuration >= Double.greatestFiniteMagnitude
     {
       // Start the budget at first observation, even for an already-running effect.
       guard cycle > 0 else { return false }
-      runningLoops += 1
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
+      runningLoops.insert(registration)
       let progress = speed > 0 ? elapsed : -elapsed
       if let run = runs[registration], run.animation === animation {
         return progress < run.deadline
       }
-      runs = runs.filter { $0.value.animation != nil }
+      overlapDeadline = nil
       runs[registration] = Run(animation: animation, deadline: max(0, progress) + cycle)
       return true
     }

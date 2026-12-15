@@ -50,11 +50,7 @@ final class MoreAppsVisibility: NSObject {
     for view in chain {
       observe(view, \.isHidden, changed)
       observe(view, \.clipsToBounds, changed)
-      observations.append(
-        view.observe(\.alpha, options: [.old, .new]) { _, change in
-          guard (change.oldValue == 0) != (change.newValue == 0) else { return }
-          Self.notify(changed)
-        })
+      observeOpacity(view, \.alpha, changed)
       observe(view, \.bounds, changed)
       observe(view, \.center, changed)
       observe(view, \.frame, changed)
@@ -63,7 +59,7 @@ final class MoreAppsVisibility: NSObject {
       observe(view.layer, \.masksToBounds, changed)
       observe(view.layer, \.position, changed)
       observe(view.layer, \.bounds, changed)
-      observe(view.layer, \.opacity, changed)
+      observeOpacity(view.layer, \.opacity, changed)
       for key in [\CALayer.transform, \CALayer.sublayerTransform] {
         observations.append(
           view.layer.observe(key, options: []) { _, _ in
@@ -104,6 +100,20 @@ final class MoreAppsVisibility: NSObject {
     } else {
       Task { @MainActor in changed() }
     }
+  }
+
+  private func observeOpacity<Root: NSObject, Value: BinaryFloatingPoint>(
+    _ view: Root, _ key: KeyPath<Root, Value>, _ changed: @escaping @MainActor @Sendable () -> Void
+  ) {
+    observations.append(
+      view.observe(key, options: [.old, .new]) { [weak self] _, change in
+        guard let old = change.oldValue, let new = change.newValue, (old == 0) != (new == 0) else { return }
+        let revealed = old == 0
+        Self.notify { [weak self] in
+          if revealed { self?.resetSampling() }
+          changed()
+        }
+      })
   }
 
   private func observe<Root: NSObject, Value: Equatable>(
