@@ -204,6 +204,7 @@ public final class MoreAppsView: UIView {
   /// This does not start a new data session or repeat recorded impressions.
   public func refreshImpressions() {
     scheduleImpressionCheck()
+    visibility.recheckAfterLayerChange()
   }
 
   func update(imageLoader newImageLoader: any MoreAppsImageLoading) {

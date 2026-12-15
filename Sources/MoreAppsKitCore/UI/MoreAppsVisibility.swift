@@ -47,15 +47,19 @@ final class MoreAppsVisibility: NSObject {
     onChange = nil
     guard row.window != nil else { return }
     onChange = changed
+    let hiddenChanged: @MainActor @Sendable () -> Void = { [weak self] in
+      self?.resetSampling()
+      changed()
+    }
     for view in chain {
-      observe(view, \.isHidden, changed)
+      observe(view, \.isHidden, hiddenChanged)
       observe(view, \.clipsToBounds, changed)
       observeOpacity(view, \.alpha, changed)
       observe(view, \.bounds, changed)
       observe(view, \.center, changed)
       observe(view, \.frame, changed)
       observe(view, \.transform, changed)
-      observe(view.layer, \.isHidden, changed)
+      observe(view.layer, \.isHidden, hiddenChanged)
       observe(view.layer, \.masksToBounds, changed)
       observe(view.layer, \.position, changed)
       observe(view.layer, \.bounds, changed)
@@ -73,7 +77,7 @@ final class MoreAppsVisibility: NSObject {
           Self.notify { [weak self] in
             changed()
             // A paused layer can publish its new presentation after the current transaction.
-            self?.recheckAnimation()
+            self?.recheckAfterLayerChange()
           }
         })
       observations.append(
@@ -126,6 +130,15 @@ final class MoreAppsVisibility: NSObject {
       })
   }
 
+  // A paused effect cannot drive polling. Check its presentation once after
+  // the current transaction, even if another animation retry is about to fire.
+  func recheckAfterLayerChange() {
+    guard onChange != nil else { return }
+    retry?.cancel()
+    retry = nil
+    recheckAnimation()
+  }
+
   // UIKit writes animation targets immediately. Sample only while a pending
   // impression depends on an animated layer, including its start delay.
   private func recheckAnimation() {
@@ -149,7 +162,10 @@ final class MoreAppsVisibility: NSObject {
     var moving = false
     var view = card
     while true {
-      guard !view.isHidden, !view.layer.isHidden else { return false }
+      guard !view.isHidden, !view.layer.isHidden else {
+        sampling.removeObject(forKey: card)
+        return false
+      }
       let layer = view.layer
       let animations = (layer.animationKeys() ?? []).compactMap { key -> (String, CAAnimation)? in
         guard let animation = layer.animation(forKey: key),

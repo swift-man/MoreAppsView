@@ -57,12 +57,16 @@ struct MoreAppsImpressionAnimationTests {
     #expect(!overlap(111.1))
   }
 
-  @Test
-  func revealingHostRestartsExpiredCardPulse() async throws {
+  @Test(arguments: [true, false])
+  func revealingHostRestartsExpiredCardPulse(hidden: Bool) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
-    host.alpha = 0
+    if hidden {
+      host.isHidden = true
+    } else {
+      host.alpha = 0
+    }
     row.frame = host.bounds
     window.addSubview(host)
     host.addSubview(row)
@@ -86,18 +90,72 @@ struct MoreAppsImpressionAnimationTests {
     pulse.keyTimes = [0, 0.5, 0.6, 0.85, 1]
     pulse.duration = pulseDuration
     pulse.repeatCount = .infinity
+    let start = cell.layer.convertTime(CACurrentMediaTime(), from: nil)
+    pulse.beginTime = start
     cell.layer.add(pulse, forKey: "pulse")
     row.refreshImpressions()
     await row.waitForPendingImpressions()
-    try await Task.sleep(for: .seconds(pulseDuration * 2))
-    let deadline = CACurrentMediaTime() + pulseDuration * 2
-    while cell.layer.presentation()?.opacity != 0, CACurrentMediaTime() < deadline {
-      try await Task.sleep(for: .milliseconds(16))
-    }
+    // Seek the cell, not the observed host, so the seek cannot trigger a retry.
+    let transparentTime = start + pulseDuration * 2
+    cell.layer.speed = 0
+    cell.layer.timeOffset = transparentTime
+    CATransaction.flush()
     #expect(events.isEmpty)
     let displayed = try #require(cell.layer.presentation())
     #expect(displayed.opacity == 0)
-    host.alpha = 1
+    cell.layer.speed = 1
+    cell.layer.timeOffset = 0
+    cell.layer.beginTime = cell.layer.convertTime(CACurrentMediaTime(), from: nil) - transparentTime
+    if hidden {
+      host.isHidden = false
+    } else {
+      host.alpha = 1
+    }
+    await delivered.wait()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+  }
+
+  @Test
+  func explicitRefreshRechecksPausedReplacementOnce() async throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = host.bounds
+    host.alpha = 0
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = {
+      events.append($0)
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    host.layer.speed = 0
+    host.layer.timeOffset = 10
+    func replace(with opacity: Float) {
+      let fade = CABasicAnimation(keyPath: "opacity")
+      fade.beginTime = 9
+      fade.duration = 2
+      fade.fromValue = opacity
+      fade.toValue = opacity
+      host.layer.add(fade, forKey: "fade")
+    }
+    replace(with: 0)
+    try await Task.sleep(for: .milliseconds(100))
+    await row.waitForPendingImpressions()
+    #expect(events.isEmpty)
+    #expect(host.layer.presentation()?.opacity == 0)
+    replace(with: 1)
+    row.refreshImpressions()
     await delivered.wait()
     row.refreshImpressions()
     await row.waitForPendingImpressions()
