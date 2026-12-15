@@ -199,7 +199,7 @@ public final class MoreAppsView: UIView {
     await store.send(.load(provider)).finish()
   }
 
-  /// Requests a visibility check after adding or replacing a Core Animation
+  /// Requests a visibility check after adding, replacing, or removing a Core Animation
   /// effect directly on a host layer without changing a UIKit property.
   /// This does not start a new data session or repeat recorded impressions.
   public func refreshImpressions() {

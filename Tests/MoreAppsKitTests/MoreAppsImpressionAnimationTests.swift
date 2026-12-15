@@ -57,6 +57,44 @@ struct MoreAppsImpressionAnimationTests {
     #expect(!overlap(111.1))
   }
 
+  @Test
+  func removingLoopReopensOneCycleWithoutAnotherRefresh() {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.duration = 1
+    pulse.repeatCount = .infinity
+    func check(_ now: Double, both: Bool) -> Bool {
+      sampler.prepare(for: "app")
+      let first = sampler.needsRecheck(pulse, on: layer, key: "first", now: now)
+      if both { _ = sampler.needsRecheck(pulse, on: layer, key: "second", now: now) }
+      return sampler.finishPass(now: now) || first
+    }
+    #expect(check(100, both: true))
+    #expect(!check(105.1, both: true))
+    #expect(check(106, both: false))
+    #expect(check(106.9, both: false))
+    #expect(!check(107, both: false))
+  }
+
+  @Test
+  func loopUsesDurationAssignedByLayer() throws {
+    let layer = CALayer()
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.fromValue = 0
+    pulse.toValue = 1
+    pulse.repeatCount = .infinity
+    CATransaction.begin()
+    defer { CATransaction.commit() }
+    CATransaction.setAnimationDuration(0.75)
+    layer.add(pulse, forKey: "pulse")
+    let registered = try #require(layer.animation(forKey: "pulse"))
+    #expect(registered.duration == 0.75)
+    let sampler = MoreAppsAnimationSampling()
+    #expect(sampler.needsRecheck(registered, on: layer, now: 100))
+    #expect(!sampler.needsRecheck(registered, on: layer, now: 100.75))
+  }
+
   enum Reveal: CaseIterable, Sendable {
     case hidden, opacity, scroll
   }

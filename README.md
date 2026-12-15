@@ -409,8 +409,9 @@ from hidden or zero opacity, a host layer seek, or a viewport change such as scr
 For multiple loops, checks extend to at least five seconds while the scene
 is active. Changing the set of loops or replacing one restarts this window.
 Cards fully clipped by static geometry skip opacity-only polling.
-If a UIKit host adds or replaces an animation directly with
-`layer.add(_:forKey:)` without changing a view property, call
+Removing a loop gives the remaining effects a fresh cycle.
+If a UIKit host adds, replaces, or removes an animation directly on a layer
+without changing a view property, call
 `moreAppsView.refreshImpressions()` immediately afterwards. This requests a
 new visibility check without clearing impressions already recorded. A one-time
 follow-up also checks paused layers after their presentation updates.

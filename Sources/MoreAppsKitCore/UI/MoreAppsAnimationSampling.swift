@@ -22,7 +22,7 @@ final class MoreAppsAnimationSampling {
 
   private var runs: [Registration: Run] = [:]
   private var appID: String?
-  private var runningLoops: Set<Registration> = []
+  private var runningLoops: [Registration: Run] = [:]
   private let pendingStarts = NSMapTable<CAAnimation, NSNumber>(
     keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private var finiteTransition = false
@@ -48,8 +48,11 @@ final class MoreAppsAnimationSampling {
       return true
     }
     if runs.count != runningLoops.count {
-      runs = runs.filter { runningLoops.contains($0.key) }
+      // Removing a blocker can reveal a survivor after its old cycle expired.
+      // Restart from this pass, not from a later host refresh.
+      runs = runningLoops
       overlapDeadline = nil
+      if runningLoops.count == 1 { return true }
     }
     guard runningLoops.count > 1 else {
       overlapDeadline = nil
@@ -116,13 +119,14 @@ final class MoreAppsAnimationSampling {
       // A loop can still move during another effect's extended sampling window.
       if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
-      runningLoops.insert(registration)
       let progress = speed > 0 ? elapsed : -elapsed
+      let fresh = Run(animation: animation, deadline: max(0, progress) + cycle)
+      runningLoops[registration] = fresh
       if let run = runs[registration], run.animation === animation {
         return progress < run.deadline
       }
       overlapDeadline = nil
-      runs[registration] = Run(animation: animation, deadline: max(0, progress) + cycle)
+      runs[registration] = fresh
       return true
     }
     let active = speed > 0 ? elapsed < span : elapsed > 0
