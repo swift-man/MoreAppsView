@@ -46,6 +46,11 @@ struct MoreAppsCardDesignTests {
       )
       #expect(cell.accessibilityLabel?.contains("Subtitle") == visible)
     }
+    let traits = cell.traitCollection
+    let shown = MoreAppsCardMetrics(traits: traits, availableWidth: 180, showsSubtitle: true)
+    let hidden = MoreAppsCardMetrics(traits: traits, availableWidth: 180, showsSubtitle: false)
+    let line = ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight)
+    #expect(shown.size.height - hidden.size.height == CGFloat(shown.subtitleLines) * line + 6)
   }
 
   @Test

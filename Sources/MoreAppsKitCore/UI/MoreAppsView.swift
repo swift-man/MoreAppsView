@@ -679,6 +679,7 @@ extension MoreAppsView: UICollectionViewDelegate {
 
   /// Rechecks cards when either scroll view reveals new content.
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    visibility.resetSampling()
     scheduleImpressionCheck()
   }
 

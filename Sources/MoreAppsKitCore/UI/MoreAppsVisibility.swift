@@ -47,30 +47,31 @@ final class MoreAppsVisibility: NSObject {
     onChange = nil
     guard row.window != nil else { return }
     onChange = changed
-    let hiddenChanged: @MainActor @Sendable () -> Void = { [weak self] in
+    // A new viewport can intersect a different phase of a previously sampled loop.
+    let viewportChanged: @MainActor @Sendable () -> Void = { [weak self] in
       self?.resetSampling()
       changed()
     }
     for view in chain {
-      observe(view, \.isHidden, hiddenChanged)
-      observe(view, \.clipsToBounds, changed)
+      observe(view, \.isHidden, viewportChanged)
+      observe(view, \.clipsToBounds, viewportChanged)
       observeOpacity(view, \.alpha, changed)
-      observe(view, \.bounds, changed)
-      observe(view, \.center, changed)
-      observe(view, \.frame, changed)
-      observe(view, \.transform, changed)
-      observe(view.layer, \.isHidden, hiddenChanged)
-      observe(view.layer, \.masksToBounds, changed)
-      observe(view.layer, \.position, changed)
-      observe(view.layer, \.bounds, changed)
+      observe(view, \.bounds, viewportChanged)
+      observe(view, \.center, viewportChanged)
+      observe(view, \.frame, viewportChanged)
+      observe(view, \.transform, viewportChanged)
+      observe(view.layer, \.isHidden, viewportChanged)
+      observe(view.layer, \.masksToBounds, viewportChanged)
+      observe(view.layer, \.position, viewportChanged)
+      observe(view.layer, \.bounds, viewportChanged)
       observeOpacity(view.layer, \.opacity, changed)
       for key in [\CALayer.transform, \CALayer.sublayerTransform] {
         observations.append(
           view.layer.observe(key, options: []) { _, _ in
-            Self.notify(changed)
+            Self.notify(viewportChanged)
           })
       }
-      observe(view.layer, \.anchorPoint, changed)
+      observe(view.layer, \.anchorPoint, viewportChanged)
       observations.append(
         view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
           guard change.oldValue != change.newValue else { return }

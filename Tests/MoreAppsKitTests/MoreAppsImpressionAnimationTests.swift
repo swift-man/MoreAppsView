@@ -57,17 +57,22 @@ struct MoreAppsImpressionAnimationTests {
     #expect(!overlap(111.1))
   }
 
-  @Test(arguments: [true, false])
-  func revealingHostRestartsExpiredCardPulse(hidden: Bool) async throws {
+  enum Reveal: CaseIterable, Sendable {
+    case hidden, opacity, scroll
+  }
+
+  @Test(arguments: Reveal.allCases)
+  func revealingHostRestartsExpiredCardPulse(reveal: Reveal) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
-    let host = UIView(frame: window.bounds)
+    let host = UIScrollView(frame: window.bounds)
+    host.contentSize = CGSize(width: 500, height: 1200)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
-    if hidden {
-      host.isHidden = true
-    } else {
-      host.alpha = 0
-    }
     row.frame = host.bounds
+    switch reveal {
+    case .hidden: host.isHidden = true
+    case .opacity: host.alpha = 0
+    case .scroll: row.frame.origin.y = 600
+    }
     window.addSubview(host)
     host.addSubview(row)
     window.isHidden = false
@@ -85,8 +90,13 @@ struct MoreAppsImpressionAnimationTests {
     row.layoutIfNeeded()
     let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
     let cell = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)))
-    let pulse = CAKeyframeAnimation(keyPath: "opacity")
-    pulse.values = [0, 0, 1, 1, 0]
+    let pulse = CAKeyframeAnimation(keyPath: reveal == .scroll ? "position.x" : "opacity")
+    if reveal == .scroll {
+      let x = cell.layer.position.x
+      pulse.values = [x + 1000, x + 1000, x, x, x + 1000]
+    } else {
+      pulse.values = [0, 0, 1, 1, 0]
+    }
     pulse.keyTimes = [0, 0.5, 0.6, 0.85, 1]
     pulse.duration = pulseDuration
     pulse.repeatCount = .infinity
@@ -96,20 +106,24 @@ struct MoreAppsImpressionAnimationTests {
     row.refreshImpressions()
     await row.waitForPendingImpressions()
     // Seek the cell, not the observed host, so the seek cannot trigger a retry.
-    let transparentTime = start + pulseDuration * 2
+    let concealedTime = start + pulseDuration * 2
     cell.layer.speed = 0
-    cell.layer.timeOffset = transparentTime
+    cell.layer.timeOffset = concealedTime
     CATransaction.flush()
     #expect(events.isEmpty)
     let displayed = try #require(cell.layer.presentation())
-    #expect(displayed.opacity == 0)
+    if reveal == .scroll {
+      #expect(displayed.frame.minX > host.bounds.maxX)
+    } else {
+      #expect(displayed.opacity == 0)
+    }
     cell.layer.speed = 1
     cell.layer.timeOffset = 0
-    cell.layer.beginTime = cell.layer.convertTime(CACurrentMediaTime(), from: nil) - transparentTime
-    if hidden {
-      host.isHidden = false
-    } else {
-      host.alpha = 1
+    cell.layer.beginTime = cell.layer.convertTime(CACurrentMediaTime(), from: nil) - concealedTime
+    switch reveal {
+    case .hidden: host.isHidden = false
+    case .opacity: host.alpha = 1
+    case .scroll: host.contentOffset.y = 600
     }
     await delivered.wait()
     row.refreshImpressions()

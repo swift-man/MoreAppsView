@@ -327,11 +327,11 @@ final class MoreAppCardCell: UICollectionViewCell {
 
     textStack.axis = .vertical
     textStack.alignment = .fill
-    textStack.spacing = 3
+    textStack.spacing = MoreAppsCardMetrics.textSpacing
     textStack.addArrangedSubview(nameLabel)
     textStack.addArrangedSubview(subtitleLabel)
 
-    textStack.setCustomSpacing(6, after: subtitleLabel)
+    textStack.setCustomSpacing(MoreAppsCardMetrics.subtitleToActionSpacing, after: subtitleLabel)
     textStack.addArrangedSubview(actionLabel)
 
     contentStack.translatesAutoresizingMaskIntoConstraints = false
