@@ -405,9 +405,12 @@ Grouped transitions use the same visibility checks. Paused and completed effects
 stop polling. Changing a paused host layer's `timeOffset` triggers a fresh check.
 A single perpetual effect is sampled for one cycle per app and registration.
 Loops get a fresh sampling cycle after a finite transition, a host's return
-from hidden or zero opacity, a host layer seek, or a viewport change such as scrolling.
-For multiple loops, checks extend to at least five seconds while the scene
-is active. Changing the set of loops or replacing one restarts this window.
+from hidden or zero opacity, a host layer seek or speed change, or a viewport
+change such as scrolling. For multiple loops, the extra sampling window
+covers one joint cycle (periods rounded to milliseconds), with a minimum of
+five seconds and a maximum of 60 seconds after start delays. Individual
+cycles still run to their own deadlines. A first overlap beyond this window
+can be missed. Changing the set of loops or replacing one restarts the window.
 Cards fully clipped by static geometry skip opacity-only polling.
 Removing a loop gives the remaining effects a fresh cycle.
 If a UIKit host adds, replaces, or removes an animation directly on a layer

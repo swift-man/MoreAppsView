@@ -337,7 +337,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     contentStack.translatesAutoresizingMaskIntoConstraints = false
     contentStack.axis = .horizontal
     contentStack.alignment = .center
-    contentStack.spacing = 12
+    contentStack.spacing = MoreAppsCardMetrics.iconSpacing
     contentStack.addArrangedSubview(iconImageView)
     contentStack.addArrangedSubview(textStack)
     contentView.addSubview(contentStack)

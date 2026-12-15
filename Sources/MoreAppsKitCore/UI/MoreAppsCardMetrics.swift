@@ -11,6 +11,7 @@ import UIKit
 @MainActor
 struct MoreAppsCardMetrics {
   static let contentInset: CGFloat = 14
+  static let iconSpacing: CGFloat = 12
   static let textSpacing: CGFloat = 3
   static let subtitleToActionSpacing: CGFloat = 6
   // In the stacked layout, the icon and text share the same column.
@@ -67,10 +68,10 @@ struct MoreAppsCardMetrics {
     }
 
     let subtitle = showsSubtitle ? CGFloat(subtitleLines) * height(.subheadline) + Self.subtitleToActionSpacing : 0
-    let textWidth = max(1, width - 2 * Self.contentInset - (stacked ? 0 : Self.iconSize + 12))
+    let textWidth = max(1, width - 2 * Self.contentInset - (stacked ? 0 : Self.iconSize + Self.iconSpacing))
     let action = Self.actionHeight(width: textWidth, traits: traits)
     let text = CGFloat(nameLines) * height(.headline) + Self.textSpacing + subtitle + action
-    let content = stacked ? Self.iconSize + 12 + text : max(Self.iconSize, text)
+    let content = stacked ? Self.iconSize + Self.iconSpacing + text : max(Self.iconSize, text)
     size = CGSize(width: width, height: content + 2 * Self.contentInset)
   }
 

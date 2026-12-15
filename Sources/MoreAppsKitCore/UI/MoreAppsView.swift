@@ -41,6 +41,9 @@ public final class MoreAppsView: UIView {
   public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
     didSet {
       titleLabel.showsBackdrop = focusedBackgroundView != nil
+      #if os(tvOS)
+        titleTopConstraint.constant = titleLabel.showsBackdrop ? MoreAppsTitleLabel.backdropVerticalPadding : 0
+      #endif
       guard oldValue !== focusedBackgroundView else { return }
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
       focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) {

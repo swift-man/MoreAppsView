@@ -18,6 +18,8 @@ final class MoreAppsAnimationSampling {
   private struct Run {
     weak var animation: CAAnimation?
     let deadline: Double
+    let period: Double
+    let delay: Double
   }
 
   private var runs: [Registration: Run] = [:]
@@ -58,8 +60,27 @@ final class MoreAppsAnimationSampling {
       overlapDeadline = nil
       return false
     }
-    if overlapDeadline == nil { overlapDeadline = now + 5 }
+    if overlapDeadline == nil {
+      overlapDeadline = now + overlapWindow()
+    }
     return now < (overlapDeadline ?? now)
+  }
+
+  // Cover a joint cycle at millisecond precision. Bound the extra polling
+  // for incommensurate periods and effects that never reveal the card.
+  private func overlapWindow() -> Double {
+    let limit = 60_000
+    var joint = 1
+    var delay = 0.0
+    for run in runningLoops.values {
+      let period = max(1, Int(min(Double(limit), (run.period * 1000).rounded())))
+      var a = joint
+      var b = period
+      while b != 0 { (a, b) = (b, a % b) }
+      joint = min(limit, joint / a * period)
+      delay = max(delay, run.delay)
+    }
+    return delay + max(5, Double(joint) / 1000)
   }
 
   static func changesGeometry(_ animation: CAAnimation, fallback: String = "") -> Bool {
@@ -120,7 +141,9 @@ final class MoreAppsAnimationSampling {
       if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
       let progress = speed > 0 ? elapsed : -elapsed
-      let fresh = Run(animation: animation, deadline: max(0, progress) + cycle)
+      let fresh = Run(
+        animation: animation, deadline: max(0, progress) + cycle,
+        period: cycle / abs(speed), delay: max(0, -progress) / abs(speed))
       runningLoops[registration] = fresh
       if let run = runs[registration], run.animation === animation {
         return progress < run.deadline

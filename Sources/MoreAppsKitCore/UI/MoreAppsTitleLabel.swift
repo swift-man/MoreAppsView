@@ -21,6 +21,7 @@ final class MoreAppsTitleLabel: UILabel {
   }
 
   #if os(tvOS)
+    static let backdropVerticalPadding: CGFloat = 6
     private let backdrop = Backdrop()
     var backdropDidHide: (() -> Void)?
 
@@ -39,8 +40,8 @@ final class MoreAppsTitleLabel: UILabel {
       let padding = [
         backdrop.leftAnchor.constraint(equalTo: leftAnchor, constant: -16),
         backdrop.rightAnchor.constraint(equalTo: rightAnchor, constant: 16),
-        backdrop.topAnchor.constraint(equalTo: topAnchor, constant: -6),
-        backdrop.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 6),
+        backdrop.topAnchor.constraint(equalTo: topAnchor, constant: -Self.backdropVerticalPadding),
+        backdrop.bottomAnchor.constraint(equalTo: bottomAnchor, constant: Self.backdropVerticalPadding),
       ]
       padding.forEach { $0.priority = .defaultLow }
       NSLayoutConstraint.activate(

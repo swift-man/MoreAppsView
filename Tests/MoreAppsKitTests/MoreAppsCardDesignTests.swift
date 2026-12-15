@@ -50,7 +50,8 @@ struct MoreAppsCardDesignTests {
     let shown = MoreAppsCardMetrics(traits: traits, availableWidth: 180, showsSubtitle: true)
     let hidden = MoreAppsCardMetrics(traits: traits, availableWidth: 180, showsSubtitle: false)
     let line = ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight)
-    #expect(shown.size.height - hidden.size.height == CGFloat(shown.subtitleLines) * line + 6)
+    let extra = CGFloat(shown.subtitleLines) * line + MoreAppsCardMetrics.subtitleToActionSpacing
+    #expect(shown.size.height - hidden.size.height == extra)
   }
 
   @Test
@@ -279,6 +280,12 @@ struct MoreAppsCardDesignTests {
       #expect(firstTitle.textColor == .label)
       #expect(second.focusedBackgroundView === background)
       #expect(secondTitle.showsBackdrop)
+      for row in [first, second] {
+        row.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
+        row.layoutIfNeeded()
+      }
+      #expect(firstTitle.frame.minY == 0)
+      #expect(secondTitle.frame.minY == MoreAppsTitleLabel.backdropVerticalPadding)
     }
 
     @Test
@@ -454,8 +461,9 @@ struct MoreAppsCardDesignTests {
       let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
       let required = MoreAppsCardMetrics.actionHeight(width: 120, traits: traits)
       #expect(required > ceil(font.lineHeight))
+      let chrome = 2 * MoreAppsCardMetrics.contentInset + MoreAppsCardMetrics.iconSize + MoreAppsCardMetrics.iconSpacing
       #expect(
-        metrics.size.height >= 28 + 56 + 12 + required + 4
+        metrics.size.height >= chrome + required + 4
           * ceil(UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).lineHeight) + 3
           * ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight))
     }

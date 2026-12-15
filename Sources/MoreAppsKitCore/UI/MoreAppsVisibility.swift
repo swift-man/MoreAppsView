@@ -52,6 +52,11 @@ final class MoreAppsVisibility: NSObject {
       self?.resetSampling()
       changed()
     }
+    let timingChanged: @MainActor @Sendable () -> Void = { [weak self] in
+      viewportChanged()
+      // A paused layer can publish its new presentation after the current transaction.
+      self?.recheckAfterLayerChange()
+    }
     for view in chain {
       observe(view, \.isHidden, viewportChanged)
       observe(view, \.clipsToBounds, viewportChanged)
@@ -72,20 +77,8 @@ final class MoreAppsVisibility: NSObject {
           })
       }
       observe(view.layer, \.anchorPoint, viewportChanged)
-      observations.append(
-        view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
-          guard change.oldValue != change.newValue else { return }
-          Self.notify { [weak self] in
-            viewportChanged()
-            // A paused layer can publish its new presentation after the current transaction.
-            self?.recheckAfterLayerChange()
-          }
-        })
-      observations.append(
-        view.layer.observe(\.speed, options: [.old, .new]) { _, change in
-          guard change.oldValue != change.newValue else { return }
-          Self.notify(changed)
-        })
+      observe(view.layer, \.timeOffset, timingChanged)
+      observe(view.layer, \.speed, timingChanged)
     }
   }
 

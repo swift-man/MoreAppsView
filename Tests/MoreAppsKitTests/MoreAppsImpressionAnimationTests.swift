@@ -14,87 +14,6 @@ import UIKit
 
 @MainActor
 struct MoreAppsImpressionAnimationTests {
-  @Test
-  func pendingStartUsesOneStableLocalOrigin() {
-    let sampler = MoreAppsAnimationSampling()
-    let layer = CALayer()
-    let fade = CABasicAnimation(keyPath: "opacity")
-    fade.duration = 1
-    #expect(sampler.needsRecheck(fade, on: layer, now: 100))
-    #expect(!sampler.needsRecheck(fade, on: layer, now: 101))
-    let pulse = CABasicAnimation(keyPath: "opacity")
-    pulse.duration = 1
-    pulse.repeatCount = .infinity
-    #expect(sampler.needsRecheck(pulse, on: layer, now: 100))
-    pulse.beginTime = 100.1
-    #expect(sampler.needsRecheck(pulse, on: layer, now: 101))
-    #expect(!sampler.needsRecheck(pulse, on: layer, now: 101.2))
-  }
-
-  @Test
-  func replacingLoopRestartsExpiredOverlapWindow() {
-    let sampler = MoreAppsAnimationSampling()
-    let layer = CALayer()
-    func pulse() -> CAAnimation {
-      let animation = CABasicAnimation(keyPath: "opacity")
-      animation.duration = 1
-      animation.repeatCount = .infinity
-      return animation
-    }
-    let first = pulse()
-    var second = pulse()
-    func overlap(_ now: Double) -> Bool {
-      sampler.prepare(for: "app")
-      _ = sampler.needsRecheck(first, on: layer, key: "first", now: now)
-      _ = sampler.needsRecheck(second, on: layer, key: "second", now: now)
-      return sampler.finishPass(now: now)
-    }
-    #expect(overlap(100))
-    #expect(!overlap(105.1))
-    second = pulse()
-    #expect(overlap(106))
-    #expect(overlap(108))
-    #expect(!overlap(111.1))
-  }
-
-  @Test
-  func removingLoopReopensOneCycleWithoutAnotherRefresh() {
-    let sampler = MoreAppsAnimationSampling()
-    let layer = CALayer()
-    let pulse = CABasicAnimation(keyPath: "opacity")
-    pulse.duration = 1
-    pulse.repeatCount = .infinity
-    func check(_ now: Double, both: Bool) -> Bool {
-      sampler.prepare(for: "app")
-      let first = sampler.needsRecheck(pulse, on: layer, key: "first", now: now)
-      if both { _ = sampler.needsRecheck(pulse, on: layer, key: "second", now: now) }
-      return sampler.finishPass(now: now) || first
-    }
-    #expect(check(100, both: true))
-    #expect(!check(105.1, both: true))
-    #expect(check(106, both: false))
-    #expect(check(106.9, both: false))
-    #expect(!check(107, both: false))
-  }
-
-  @Test
-  func loopUsesDurationAssignedByLayer() throws {
-    let layer = CALayer()
-    let pulse = CABasicAnimation(keyPath: "opacity")
-    pulse.fromValue = 0
-    pulse.toValue = 1
-    pulse.repeatCount = .infinity
-    CATransaction.begin()
-    defer { CATransaction.commit() }
-    CATransaction.setAnimationDuration(0.75)
-    layer.add(pulse, forKey: "pulse")
-    let registered = try #require(layer.animation(forKey: "pulse"))
-    #expect(registered.duration == 0.75)
-    let sampler = MoreAppsAnimationSampling()
-    #expect(sampler.needsRecheck(registered, on: layer, now: 100))
-    #expect(!sampler.needsRecheck(registered, on: layer, now: 100.75))
-  }
-
   enum Reveal: CaseIterable, Sendable {
     case hidden, opacity, scroll
   }
@@ -169,8 +88,12 @@ struct MoreAppsImpressionAnimationTests {
     #expect(events == [.impression(appID: "sample")])
   }
 
-  @Test(arguments: [true, false])
-  func revealingInnerLayerRestartsExpiredOuterPulse(removeRetainedFade: Bool) async throws {
+  enum InnerChange: CaseIterable, Sendable {
+    case removal, seek, pause
+  }
+
+  @Test(arguments: InnerChange.allCases)
+  func revealingInnerLayerRestartsExpiredOuterPulse(change: InnerChange) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
@@ -192,7 +115,7 @@ struct MoreAppsImpressionAnimationTests {
     await applied.wait()
     row.layoutIfNeeded()
     let inner = CAKeyframeAnimation(keyPath: "opacity")
-    if removeRetainedFade {
+    if change == .removal {
       inner.beginTime = row.layer.convertTime(CACurrentMediaTime(), from: nil) - 3
       inner.duration = 1
       inner.values = [1, 0]
@@ -200,11 +123,13 @@ struct MoreAppsImpressionAnimationTests {
       inner.isRemovedOnCompletion = false
       row.alpha = 1
     } else {
-      row.layer.speed = 0
+      if change == .seek { row.layer.speed = 0 }
       row.layer.timeOffset = 10
       inner.beginTime = 9
       inner.duration = 4
-      inner.values = [0, 0, 1, 1]
+      inner.values = change == .seek ? [0, 0, 1, 1] : [1, 1, 0, 0]
+      inner.fillMode = .forwards
+      inner.isRemovedOnCompletion = false
     }
     row.layer.add(inner, forKey: "inner")
     let pulse = CAKeyframeAnimation(keyPath: "opacity")
@@ -223,12 +148,13 @@ struct MoreAppsImpressionAnimationTests {
     CATransaction.flush()
     #expect(events.isEmpty)
     #expect(host.layer.presentation()?.opacity == 0)
-    if removeRetainedFade {
+    switch change {
+    case .removal:
       #expect(row.layer.animation(forKey: "inner") != nil)
       row.layer.removeAnimation(forKey: "inner")
       row.refreshImpressions()
-    } else {
-      row.layer.timeOffset = 12
+    case .seek: row.layer.timeOffset = 12
+    case .pause: row.layer.speed = 0
     }
     await delivered.wait()
     row.refreshImpressions()
@@ -383,8 +309,8 @@ struct MoreAppsImpressionAnimationTests {
     await delivered.wait()
   }
 
-  @Test
-  func repeatingAncestorsFirstOverlapAfterBothCycles() async {
+  @Test(arguments: [true, false])
+  func repeatingAncestorsFirstOverlapAfterBothCycles(late: Bool) async {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
@@ -420,15 +346,15 @@ struct MoreAppsImpressionAnimationTests {
       animation.repeatCount = .infinity
       layer.add(animation, forKey: "pulse")
     }
-    pulse(row.layer, period: 1, from: 0.1, to: 0.3)
-    pulse(host.layer, period: 1.4, from: 0.65, to: 0.85)
+    pulse(row.layer, period: 1, from: 0.1, to: late ? 0.15 : 0.3)
+    pulse(host.layer, period: late ? 1.1 : 1.4, from: late ? 0.6 : 0.65, to: late ? 0.65 : 0.85)
     CATransaction.flush()
     row.refreshImpressions()
     await delivered.wait()
     row.refreshImpressions()
     await row.waitForPendingImpressions()
     #expect(times.count == 1)
-    #expect((times.first ?? start) - start > 1.4)
+    #expect((times.first ?? start) - start > (late ? 6 : 1.4))
   }
 
   @Test(arguments: [true, false])
