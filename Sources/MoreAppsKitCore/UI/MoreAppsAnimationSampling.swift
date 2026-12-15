@@ -26,11 +26,13 @@ final class MoreAppsAnimationSampling {
   private let pendingStarts = NSMapTable<CAAnimation, NSNumber>(
     keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
   private var finiteTransition = false
+  private(set) var hasMovingGeometry = false
   private var overlapDeadline: Double?
 
   func prepare(for id: String?) {
     runningLoops.removeAll(keepingCapacity: true)
     finiteTransition = false
+    hasMovingGeometry = false
     guard id != appID else { return }
     appID = id
     pendingStarts.removeAllObjects()
@@ -111,6 +113,8 @@ final class MoreAppsAnimationSampling {
     {
       // Start the budget at first observation, even for an already-running effect.
       guard cycle > 0 else { return false }
+      // A loop can still move during another effect's extended sampling window.
+      if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
       runningLoops.insert(registration)
       let progress = speed > 0 ? elapsed : -elapsed
@@ -122,7 +126,10 @@ final class MoreAppsAnimationSampling {
       return true
     }
     let active = speed > 0 ? elapsed < span : elapsed > 0
-    if active { finiteTransition = true }
+    if active {
+      finiteTransition = true
+      if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
+    }
     return active
   }
 }

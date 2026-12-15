@@ -76,7 +76,7 @@ final class MoreAppsVisibility: NSObject {
         view.layer.observe(\.timeOffset, options: [.old, .new]) { [weak self] _, change in
           guard change.oldValue != change.newValue else { return }
           Self.notify { [weak self] in
-            changed()
+            viewportChanged()
             // A paused layer can publish its new presentation after the current transaction.
             self?.recheckAfterLayerChange()
           }
@@ -160,7 +160,6 @@ final class MoreAppsVisibility: NSObject {
     var chain: [(view: UIView, animated: Bool)] = []
     var sampler: MoreAppsAnimationSampling?
     var needsRetry = false
-    var moving = false
     var view = card
     while true {
       guard !view.isHidden, !view.layer.isHidden else {
@@ -183,7 +182,6 @@ final class MoreAppsVisibility: NSObject {
         }
         for (key, animation) in animations {
           if sample.needsRecheck(animation, on: layer, key: key) { needsRetry = true }
-          if MoreAppsAnimationSampling.changesGeometry(animation, fallback: key) { moving = true }
         }
       }
       chain.append((view, !animations.isEmpty))
@@ -205,7 +203,7 @@ final class MoreAppsVisibility: NSObject {
       if view === card { polygon = MoreAppsVisiblePolygon(displayed.bounds) }
       if view.clipsToBounds || layer.masksToBounds || view === window {
         guard polygon.clip(to: displayed.bounds) else {
-          if !moving {
+          if sampler?.hasMovingGeometry != true {
             needsRetry = false
             sampling.removeObject(forKey: card)
           }

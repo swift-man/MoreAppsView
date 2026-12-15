@@ -132,6 +132,58 @@ struct MoreAppsImpressionAnimationTests {
   }
 
   @Test
+  func seekingPausedRowRestartsExpiredOuterPulse() async throws {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIView(frame: window.bounds)
+    let row = MoreAppsView(configuration: .init(showsTitle: false))
+    row.frame = host.bounds
+    row.alpha = 0
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let applied = AsyncTestSignal()
+    let delivered = AsyncTestSignal()
+    var events: [MoreAppsEvent] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = {
+      events.append($0)
+      delivered.signal()
+    }
+    row.setApps([TestFixtures.app(platforms: [.current])])
+    await applied.wait()
+    row.layoutIfNeeded()
+    row.layer.speed = 0
+    row.layer.timeOffset = 10
+    let inner = CAKeyframeAnimation(keyPath: "opacity")
+    inner.beginTime = 9
+    inner.duration = 4
+    inner.values = [0, 0, 1, 1]
+    row.layer.add(inner, forKey: "inner")
+    let pulse = CAKeyframeAnimation(keyPath: "opacity")
+    pulse.duration = pulseDuration
+    pulse.repeatCount = .infinity
+    pulse.values = [0, 0, 1, 1, 0]
+    pulse.keyTimes = [0, 0.5, 0.6, 0.85, 1]
+    let start = host.layer.convertTime(CACurrentMediaTime(), from: nil)
+    pulse.beginTime = start
+    host.layer.add(pulse, forKey: "outer")
+    CATransaction.flush()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    // Advance the outer clock past its budget without a timeOffset notification.
+    host.layer.beginTime = CACurrentMediaTime() - (start + pulseDuration * 2)
+    CATransaction.flush()
+    #expect(events.isEmpty)
+    #expect(host.layer.presentation()?.opacity == 0)
+    row.layer.timeOffset = 12
+    await delivered.wait()
+    row.refreshImpressions()
+    await row.waitForPendingImpressions()
+    #expect(events == [.impression(appID: "sample")])
+  }
+
+  @Test
   func explicitRefreshRechecksPausedReplacementOnce() async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
@@ -205,8 +257,8 @@ struct MoreAppsImpressionAnimationTests {
     #expect(!visibility.hasPendingRecheck)
   }
 
-  @Test
-  func staticClippingStopsOpacityPolling() {
+  @Test(arguments: [true, false])
+  func staticClippingStopsOpacityPolling(retainedPosition: Bool) {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIScrollView(frame: window.bounds)
     host.contentSize = CGSize(width: 500, height: 1200)
@@ -217,6 +269,16 @@ struct MoreAppsImpressionAnimationTests {
     row.addSubview(card)
     window.isHidden = false
     defer { window.isHidden = true }
+    if retainedPosition {
+      let move = CABasicAnimation(keyPath: "position.x")
+      move.beginTime = card.layer.convertTime(CACurrentMediaTime(), from: nil) - 3
+      move.duration = 1
+      move.fromValue = 0
+      move.toValue = card.layer.position.x
+      move.fillMode = .forwards
+      move.isRemovedOnCompletion = false
+      card.layer.add(move, forKey: "finished")
+    }
     for view in [row, host] {
       let fade = CABasicAnimation(keyPath: "opacity")
       fade.fromValue = 0
@@ -226,6 +288,7 @@ struct MoreAppsImpressionAnimationTests {
       view.layer.add(fade, forKey: "pulse")
     }
     CATransaction.flush()
+    if retainedPosition { #expect(card.layer.animation(forKey: "finished") != nil) }
     let visibility = MoreAppsVisibility()
     #expect(!visibility.isVisible(card))
     #expect(!visibility.hasPendingRecheck)
