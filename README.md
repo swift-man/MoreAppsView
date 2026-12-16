@@ -410,8 +410,9 @@ Loops get a fresh sampling cycle after a finite transition, a host's return
 from hidden or zero opacity, a host layer seek or speed change, or a viewport
 change such as scrolling. For multiple loops, the extra sampling window
 covers one joint cycle (periods rounded to milliseconds), with a minimum of
-five seconds and a maximum of 60 seconds after start delays. Individual
-cycles still run to their own deadlines. A first overlap beyond this window
+five seconds. Individual and joint sampling windows are capped at 60 seconds
+including start delays. Reverse playback samples from the current position
+and stops at the start boundary. A first overlap beyond this window
 can be missed. Changing the set of loops or replacing one restarts the window.
 Cards fully clipped by static geometry skip opacity-only polling.
 Removing a loop gives the remaining effects a fresh cycle.
@@ -451,6 +452,8 @@ no permitted deep link exists and a valid store destination is available.
 An open action indicates an eligible link, not a verified installation.
 A `nil` title uses the package's English/Korean string catalog (`More Apps` /
 `다른 앱 둘러보기`). Supply `title` to override localization.
+Action captions and their cached measurements use the package language
+selected at launch. Runtime language switching is not supported.
 
 ## SwiftUI
 

@@ -13,6 +13,44 @@ import UIKit
 
 @MainActor
 struct MoreAppsAnimationSamplingTests {
+  @Test(arguments: [120.0, 0.5])
+  func reverseLoopStopsAtCycleOrStart(position: Double) {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.beginTime = 100
+    pulse.duration = 1
+    pulse.speed = -1
+    pulse.timeOffset = position
+    pulse.repeatCount = .infinity
+    let end = 100 + min(position, 1)
+    #expect(sampler.needsRecheck(pulse, on: layer, now: 100))
+    #expect(sampler.needsRecheck(pulse, on: layer, now: end - 0.1))
+    #expect(!sampler.needsRecheck(pulse, on: layer, now: end))
+  }
+
+  @Test(arguments: [true, false])
+  func loopBudgetsIncludeOnlyForwardDelay(reverse: Bool) {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.duration = 1
+    pulse.repeatCount = .infinity
+    pulse.beginTime = reverse ? 100 : 700
+    pulse.speed = reverse ? -1 : 1
+    pulse.timeOffset = reverse ? 120 : 0
+    func check(_ now: Double) -> Bool {
+      sampler.prepare(for: "app")
+      let first = sampler.needsRecheck(pulse, on: layer, key: "a", now: now)
+      let second = sampler.needsRecheck(pulse, on: layer, key: "b", now: now)
+      return sampler.finishPass(now: now) || first || second
+    }
+    let end = reverse ? 105.0 : 160.0
+    #expect(check(100))
+    #expect(check(end - 0.1))
+    #expect(!check(end))
+  }
+
   @Test
   func pendingStartUsesOneStableLocalOrigin() {
     let sampler = MoreAppsAnimationSampling()

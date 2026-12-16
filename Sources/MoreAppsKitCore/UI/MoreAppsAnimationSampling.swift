@@ -18,10 +18,12 @@ final class MoreAppsAnimationSampling {
   private struct Run {
     weak var animation: CAAnimation?
     let deadline: Double
+    let wallDeadline: Double
     let period: Double
     let delay: Double
   }
 
+  private static let samplingLimit: Double = 60
   private var runs: [Registration: Run] = [:]
   private var appID: String?
   private var runningLoops: [Registration: Run] = [:]
@@ -69,7 +71,7 @@ final class MoreAppsAnimationSampling {
   // Cover a joint cycle at millisecond precision. Bound the extra polling
   // for incommensurate periods and effects that never reveal the card.
   private func overlapWindow() -> Double {
-    let limit = 60_000
+    let limit = Int(Self.samplingLimit * 1000)
     var joint = 1
     var delay = 0.0
     for run in runningLoops.values {
@@ -80,7 +82,7 @@ final class MoreAppsAnimationSampling {
       joint = min(limit, joint / a * period)
       delay = max(delay, run.delay)
     }
-    return delay + max(5, Double(joint) / 1000)
+    return min(Self.samplingLimit, delay + max(5, Double(joint) / 1000))
   }
 
   static func changesOpacity(_ animation: CAAnimation, fallback: String = "") -> Bool {
@@ -143,17 +145,21 @@ final class MoreAppsAnimationSampling {
       || animation.repeatDuration >= Double.greatestFiniteMagnitude
     {
       // Start the budget at first observation, even for an already-running effect.
-      guard cycle > 0 else { return false }
+      guard cycle > 0, speed > 0 || elapsed > 0 else { return false }
       // A loop can still move during another effect's extended sampling window.
       if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
       let registration = Registration(layer: ObjectIdentifier(layer), key: key)
       let progress = speed > 0 ? elapsed : -elapsed
+      // Reverse playback starts at the current position, not after a delay.
+      // Stop at local time zero even if less than one cycle remains.
+      let delay = speed > 0 ? max(0, -elapsed) : 0
       let fresh = Run(
-        animation: animation, deadline: max(0, progress) + cycle,
-        period: cycle / abs(speed), delay: max(0, -progress) / abs(speed))
+        animation: animation, deadline: speed > 0 ? max(0, elapsed) + cycle : min(0, progress + cycle),
+        wallDeadline: now + Self.samplingLimit,
+        period: cycle / abs(speed), delay: delay / abs(speed))
       runningLoops[registration] = fresh
       if let run = runs[registration], run.animation === animation {
-        return progress < run.deadline
+        return now < run.wallDeadline && progress < run.deadline
       }
       overlapDeadline = nil
       runs[registration] = fresh

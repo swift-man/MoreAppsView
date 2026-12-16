@@ -370,8 +370,9 @@ struct MoreAppsImpressionAnimationTests {
       animation.repeatCount = .infinity
       layer.add(animation, forKey: "pulse")
     }
-    pulse(row.layer, period: 1, from: 0.1, to: late ? 0.15 : 0.3)
-    pulse(host.layer, period: late ? 1.1 : 1.4, from: late ? 0.6 : 0.65, to: late ? 0.65 : 0.85)
+    // The late pair first overlaps at 6.15–6.6s, allowing for a slow test runner.
+    pulse(row.layer, period: late ? 2 : 1, from: 0.1, to: late ? 0.6 : 0.3)
+    pulse(host.layer, period: late ? 2.75 : 1.4, from: 0.65, to: late ? 1.1 : 0.85)
     CATransaction.flush()
     row.refreshImpressions()
     await delivered.wait()
