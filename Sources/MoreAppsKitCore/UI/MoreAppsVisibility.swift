@@ -77,6 +77,7 @@ final class MoreAppsVisibility: NSObject {
           })
       }
       observe(view.layer, \.anchorPoint, viewportChanged)
+      observe(view.layer, \.beginTime, timingChanged)
       observe(view.layer, \.timeOffset, timingChanged)
       observe(view.layer, \.speed, timingChanged)
     }
@@ -165,6 +166,13 @@ final class MoreAppsVisibility: NSObject {
           MoreAppsAnimationSampling.affectsVisibility(animation, fallback: key)
         else { return nil }
         return (key, animation)
+      }
+      // Only observed hosts can wake us when their static opacity changes.
+      if layer.opacity == 0, hosts.contains(ObjectIdentifier(view)),
+        !animations.contains(where: { MoreAppsAnimationSampling.changesOpacity($0.1, fallback: $0.0) })
+      {
+        sampling.removeObject(forKey: card)
+        return false
       }
       if !animations.isEmpty {
         let sample = sampler ?? sampling.object(forKey: card) ?? MoreAppsAnimationSampling()

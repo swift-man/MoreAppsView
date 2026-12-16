@@ -83,6 +83,13 @@ final class MoreAppsAnimationSampling {
     return delay + max(5, Double(joint) / 1000)
   }
 
+  static func changesOpacity(_ animation: CAAnimation, fallback: String = "") -> Bool {
+    if let group = animation as? CAAnimationGroup {
+      return group.animations?.contains { changesOpacity($0) } == true
+    }
+    return ((animation as? CAPropertyAnimation)?.keyPath ?? fallback) == "opacity"
+  }
+
   static func changesGeometry(_ animation: CAAnimation, fallback: String = "") -> Bool {
     if let group = animation as? CAAnimationGroup {
       return group.animations?.contains { changesGeometry($0) } == true

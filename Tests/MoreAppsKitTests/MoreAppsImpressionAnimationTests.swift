@@ -89,7 +89,7 @@ struct MoreAppsImpressionAnimationTests {
   }
 
   enum InnerChange: CaseIterable, Sendable {
-    case removal, seek, pause
+    case removal, seek, pause, beginTime
   }
 
   @Test(arguments: InnerChange.allCases)
@@ -115,10 +115,10 @@ struct MoreAppsImpressionAnimationTests {
     await applied.wait()
     row.layoutIfNeeded()
     let inner = CAKeyframeAnimation(keyPath: "opacity")
-    if change == .removal {
+    if change == .removal || change == .beginTime {
       inner.beginTime = row.layer.convertTime(CACurrentMediaTime(), from: nil) - 3
       inner.duration = 1
-      inner.values = [1, 0]
+      inner.values = [1, 1, 0]
       inner.fillMode = .forwards
       inner.isRemovedOnCompletion = false
       row.alpha = 1
@@ -143,9 +143,18 @@ struct MoreAppsImpressionAnimationTests {
     CATransaction.flush()
     row.refreshImpressions()
     await row.waitForPendingImpressions()
-    // Advance the outer clock past its budget without a timeOffset notification.
-    host.layer.beginTime = CACurrentMediaTime() - (start + pulseDuration * 2)
-    CATransaction.flush()
+    // Let the budget expire naturally: seeking the host would restart sampling.
+    try await Task.sleep(for: .seconds(pulseDuration * 2))
+    let deadline = CACurrentMediaTime() + 2
+    while CACurrentMediaTime() < deadline {
+      let elapsed = host.layer.convertTime(CACurrentMediaTime(), from: nil) - start
+      if elapsed.truncatingRemainder(dividingBy: pulseDuration) < pulseDuration * 0.3,
+        host.layer.presentation()?.opacity == 0
+      {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(16))
+    }
     #expect(events.isEmpty)
     #expect(host.layer.presentation()?.opacity == 0)
     switch change {
@@ -155,6 +164,8 @@ struct MoreAppsImpressionAnimationTests {
       row.refreshImpressions()
     case .seek: row.layer.timeOffset = 12
     case .pause: row.layer.speed = 0
+    case .beginTime:
+      row.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - inner.beginTime - 0.1
     }
     await delivered.wait()
     row.refreshImpressions()
@@ -207,14 +218,20 @@ struct MoreAppsImpressionAnimationTests {
     #expect(events == [.impression(appID: "sample")])
   }
 
-  @Test
-  func coveredLoopStopsRecheckingWithoutExplicitFlush() async throws {
+  @Test(arguments: [true, false])
+  func coveredLoopStopsRecheckingWithoutExplicitFlush(observedCover: Bool) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let card = UIView(frame: host.bounds)
-    host.alpha = 0
+    let cover = UIView(frame: host.bounds)
+    if observedCover {
+      host.alpha = 0
+    } else {
+      cover.alpha = 0
+    }
     window.addSubview(host)
-    host.addSubview(card)
+    host.addSubview(cover)
+    cover.addSubview(card)
     window.isHidden = false
     defer { window.isHidden = true }
     let visibility = MoreAppsVisibility()
@@ -228,6 +245,13 @@ struct MoreAppsImpressionAnimationTests {
     pulse.repeatCount = .infinity
     card.layer.add(pulse, forKey: "pulse")
     #expect(!visibility.isVisible(card))
+    if observedCover {
+      #expect(!visibility.hasPendingRecheck)
+      card.layer.removeAnimation(forKey: "pulse")
+      host.alpha = 1
+      #expect(visibility.isVisible(card))
+      return
+    }
     #expect(visibility.hasPendingRecheck)
     let deadline = CACurrentMediaTime() + 2
     while visibility.hasPendingRecheck, CACurrentMediaTime() < deadline {

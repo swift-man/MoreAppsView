@@ -453,13 +453,14 @@ struct MoreAppsCardDesignTests {
       #expect(action.numberOfLines == 0)
       cell.setNeedsLayout()
       cell.layoutIfNeeded()
-      #expect(action.bounds.width == 120)
+      let textWidth = metrics.size.width - 2 * MoreAppsCardMetrics.contentInset
+      #expect(action.bounds.width == textWidth)
       let fittingSize = action.sizeThatFits(
         CGSize(width: action.bounds.width, height: .greatestFiniteMagnitude)
       )
       #expect(action.bounds.height >= fittingSize.height)
       let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
-      let required = MoreAppsCardMetrics.actionHeight(width: 120, traits: traits)
+      let required = MoreAppsCardMetrics.actionHeight(width: textWidth, traits: traits)
       #expect(required > ceil(font.lineHeight))
       let chrome = 2 * MoreAppsCardMetrics.contentInset + MoreAppsCardMetrics.iconSize + MoreAppsCardMetrics.iconSpacing
       #expect(

@@ -402,7 +402,9 @@ the row or an ancestor moves, transforms, changes its clipping or hidden state,
 or crosses zero opacity. Rotated cards must have visible area after clipping.
 During UIKit transitions, impressions use the displayed cell position and opacity.
 Grouped transitions use the same visibility checks. Paused and completed effects
-stop polling. Changing a paused host layer's `timeOffset` triggers a fresh check.
+stop polling. Changing a host layer's `beginTime`, `timeOffset`, or `speed`
+triggers a fresh check. A fully transparent observed host without an opacity
+animation suspends checks until visibility changes.
 A single perpetual effect is sampled for one cycle per app and registration.
 Loops get a fresh sampling cycle after a finite transition, a host's return
 from hidden or zero opacity, a host layer seek or speed change, or a viewport
