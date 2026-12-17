@@ -9,7 +9,7 @@
 import UIKit
 
 @MainActor
-final class MoreAppCardCell: UICollectionViewCell {
+class MoreAppCardCell: UICollectionViewCell {
   static let reuseIdentifier = "MoreAppCardCell"
 
   private static let cardBackgroundColor: UIColor = {
