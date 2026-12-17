@@ -16,11 +16,23 @@ final class MoreAppsVisibility: NSObject {
   private var observations: [NSKeyValueObservation] = []
   private var retry: Task<Void, Never>?
   var hasPendingRecheck: Bool { retry != nil }
+  var isObserving: Bool { !observations.isEmpty }
   private var onChange: (@MainActor () -> Void)?
   private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
 
   func resetSampling() {
-    sampling.removeAllObjects()
+    if sampling.count > 0 { sampling.removeAllObjects() }
+  }
+
+  func stopObserving() {
+    NotificationCenter.default.removeObserver(self, name: UIScene.didActivateNotification, object: scene)
+    scene = nil
+    hosts.removeAll()
+    observations.removeAll()
+    resetSampling()
+    retry?.cancel()
+    retry = nil
+    onChange = nil
   }
 
   func observeHosts(of row: UIView, changed: @escaping @MainActor @Sendable () -> Void) {
@@ -33,19 +45,14 @@ final class MoreAppsVisibility: NSObject {
     let ids = chain.map(ObjectIdentifier.init)
     let currentScene = row.window?.windowScene
     guard ids != hosts || currentScene !== scene else { return }
+    stopObserving()
+    guard row.window != nil else { return }
     hosts = ids
-    NotificationCenter.default.removeObserver(self, name: UIScene.didActivateNotification, object: scene)
     scene = currentScene
     if let scene {
       NotificationCenter.default.addObserver(
         self, selector: #selector(sceneActivated(_:)), name: UIScene.didActivateNotification, object: scene)
     }
-    observations.removeAll()
-    resetSampling()
-    retry?.cancel()
-    retry = nil
-    onChange = nil
-    guard row.window != nil else { return }
     onChange = changed
     // A new viewport can intersect a different phase of a previously sampled loop.
     let viewportChanged: @MainActor @Sendable () -> Void = { [weak self] in

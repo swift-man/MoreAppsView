@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Stop observing host visibility after all displayed apps have recorded an
+  impression. Avoid reapplying tvOS focus styling during layout.
+
 - Scroll vertically within constrained heights and limit impressions to visible
   cards in active scenes, including overlapping fades and paused layer seeks.
   Use `refreshImpressions()` after registering Core Animation effects directly.

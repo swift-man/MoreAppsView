@@ -59,6 +59,7 @@ final class MoreAppCardCell: UICollectionViewCell {
   #if os(tvOS)
     private var spacing: CGFloat = 0
     private var edgeInset: CGFloat = 0
+    private var shadowGeometry: (bounds: CGRect, radius: CGFloat)?
   #endif
   private var imageTask: Task<Void, Never>?
   private(set) var representedAppID: MoreApp.ID?
@@ -135,17 +136,22 @@ final class MoreAppCardCell: UICollectionViewCell {
     }
 
     func applyFocus(_ focused: Bool, reduceMotion: Bool? = nil) {
+      updateFocusScale(focused, reduceMotion: reduceMotion)
+      layer.zPosition = focused ? 1 : 0
+      layer.shadowOpacity = focused ? 0.42 : 0
+      contentView.layer.borderWidth = focused ? 4 : 0
+      contentView.backgroundColor = focused ? Self.focusedBackgroundColor : Self.cardBackgroundColor
+    }
+
+    private func updateFocusScale(_ focused: Bool, reduceMotion: Bool? = nil) {
       let scale =
         focused
         ? MoreAppsCardMetrics.focusScale(
           width: bounds.width, spacing: spacing, edgeInset: edgeInset,
           reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         ) : 1
-      transform = CGAffineTransform(scaleX: scale, y: scale)
-      layer.zPosition = focused ? 1 : 0
-      layer.shadowOpacity = focused ? 0.42 : 0
-      contentView.layer.borderWidth = focused ? 4 : 0
-      contentView.backgroundColor = focused ? Self.focusedBackgroundColor : Self.cardBackgroundColor
+      let target = CGAffineTransform(scaleX: scale, y: scale)
+      if transform != target { transform = target }
     }
   #endif
 
@@ -262,11 +268,12 @@ final class MoreAppCardCell: UICollectionViewCell {
     updateLayout()
     super.layoutSubviews()
     #if os(tvOS)
-      if isFocused { applyFocus(true) }
-      layer.shadowPath =
-        UIBezierPath(
-          roundedRect: bounds, cornerRadius: contentView.layer.cornerRadius
-        ).cgPath
+      if isFocused { updateFocusScale(true) }
+      let radius = contentView.layer.cornerRadius
+      if shadowGeometry?.bounds != bounds || shadowGeometry?.radius != radius {
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        shadowGeometry = (bounds, radius)
+      }
     #endif
   }
 

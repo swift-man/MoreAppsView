@@ -63,8 +63,9 @@ public final class MoreAppsView: UIView {
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
   private let viewport = UIScrollView()
-  private let visibility = MoreAppsVisibility()
-  private var impressionCheckTask: Task<Void, Never>?
+  private lazy var impressions = MoreAppsImpressionTracker(
+    row: self, collectionView: collectionView, store: store
+  ) { [weak self] in self?.dataSource?.itemIdentifier(for: $0) }
   private var renderedSessionID: Int?
   private let collectionView: UICollectionView
   private let titleLabel = MoreAppsTitleLabel()
@@ -207,9 +208,7 @@ public final class MoreAppsView: UIView {
   /// Call once per change, not every frame: this restarts animation sampling.
   /// This does not start a new data session or repeat recorded impressions.
   public func refreshImpressions() {
-    visibility.resetSampling()
-    scheduleImpressionCheck()
-    visibility.recheckAfterLayerChange()
+    impressions.refresh()
   }
 
   func update(imageLoader newImageLoader: any MoreAppsImageLoading) {
@@ -271,24 +270,19 @@ public final class MoreAppsView: UIView {
   public override func layoutSubviews() {
     super.layoutSubviews()
     updateLayoutMetrics()
-    scheduleImpressionCheck()
+    impressions.schedule()
   }
 
   /// Refreshes host scroll observations when this row enters or leaves a window.
   public override func didMoveToWindow() {
     super.didMoveToWindow()
-    refreshHostVisibility()
+    impressions.hostChanged()
   }
 
   /// Reconnects scroll observations when moving between hosts in the same window.
   public override func didMoveToSuperview() {
     super.didMoveToSuperview()
-    refreshHostVisibility()
-  }
-
-  private func refreshHostVisibility() {
-    visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
-    scheduleImpressionCheck()
+    impressions.hostChanged()
   }
 
   private func setUpViews() {
@@ -441,13 +435,12 @@ public final class MoreAppsView: UIView {
     updateVisibility(isEmpty: apps.isEmpty)
 
     let newSession = renderedSessionID != dataSessionID
-    if newSession { visibility.resetSampling() }
+    let changed = apps != currentOrderedApps
     renderedSessionID = dataSessionID
-    if apps != currentOrderedApps {
-      applySnapshot(apps: apps)
-    } else if newSession {
-      scheduleImpressionCheck()
+    if changed || newSession {
+      impressions.update(apps: apps, sessionID: dataSessionID)
     }
+    if changed { applySnapshot(apps: apps) }
     renderFocusedBackground(
       appID: focusedAppID,
       imageURL: focusedBackgroundImageURL,
@@ -480,7 +473,7 @@ public final class MoreAppsView: UIView {
       snapshot,
       animatingDifferences: hasAppliedSnapshot
     ) { [weak self] in
-      self?.scheduleImpressionCheck()
+      self?.impressions.schedule()
       self?.snapshotDidApply?()
     }
     hasAppliedSnapshot = true
@@ -684,26 +677,14 @@ extension MoreAppsView: UICollectionViewDelegate {
 
   /// Rechecks cards when either scroll view reveals new content.
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    visibility.resetSampling()
-    scheduleImpressionCheck()
+    impressions.viewportChanged()
   }
 
-  private func scheduleImpressionCheck() {
-    guard window != nil, impressionCheckTask == nil else { return }
-    impressionCheckTask = Task { @MainActor [weak self] in
-      guard let self else { return }
-      defer { impressionCheckTask = nil }
-      guard window != nil, renderedSessionID == store.dataSessionID else { return }
-      visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
-      for indexPath in collectionView.indexPathsForVisibleItems {
-        recordImpressionIfVisible(at: indexPath)
-      }
-    }
-  }
+  var isObservingImpressions: Bool { impressions.isObserving }
 
   // Tests await both stages before asserting that no impression was delivered.
   func waitForPendingImpressions() async {
-    await impressionCheckTask?.value
+    await impressions.waitForCheck()
     scheduleEventDeliveryIfNeeded()
     await eventDeliveryTask?.value
   }
@@ -714,17 +695,6 @@ extension MoreAppsView: UICollectionViewDelegate {
     willDisplay cell: UICollectionViewCell,
     forItemAt indexPath: IndexPath
   ) {
-    scheduleImpressionCheck()
-  }
-
-  private func recordImpressionIfVisible(at indexPath: IndexPath) {
-    guard !isHidden, !collectionView.isHidden,
-      let appID = dataSource?.itemIdentifier(for: indexPath),
-      !store.impressedAppIDs.contains(appID),
-      let cell = collectionView.cellForItem(at: indexPath) as? MoreAppCardCell,
-      cell.representedAppID == appID
-    else { return }
-    guard visibility.isVisible(cell, appID: appID) else { return }
-    store.send(.itemBecameVisible(appID: appID))
+    impressions.schedule()
   }
 }

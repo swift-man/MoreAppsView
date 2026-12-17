@@ -17,8 +17,8 @@ struct MoreAppsAnimationSamplingTests {
     case count, duration, delayed
   }
 
-  @Test(arguments: FiniteEffect.allCases, [true, false])
-  func finiteEffectsStopAtTheirOriginalDeadline(effect: FiniteEffect, withLoop: Bool) {
+  @Test(arguments: FiniteEffect.allCases, [0, 1, 2])
+  func finiteEffectsStopAtTheirOriginalDeadline(effect: FiniteEffect, loopCount: Int) {
     let sampler = MoreAppsAnimationSampling()
     let layer = CALayer()
     let move = CABasicAnimation(keyPath: "position.x")
@@ -29,18 +29,22 @@ struct MoreAppsAnimationSamplingTests {
     case .duration: move.repeatDuration = 600
     case .delayed: move.beginTime = 700
     }
-    let loop = CABasicAnimation(keyPath: "opacity")
-    loop.duration = 1
-    loop.repeatCount = .infinity
+    let loops = (0..<loopCount).map { index in
+      let loop = CABasicAnimation(keyPath: "opacity")
+      loop.duration = index == 0 ? 1 : 1.5
+      loop.repeatCount = .infinity
+      return loop
+    }
     for now in [100.0, 102, 159.9, 160, 161] {
       sampler.prepare(for: "app")
       let active = sampler.needsRecheck(move, on: layer, key: "move", now: now)
       #expect(active == (now < 160))
       #expect(sampler.hasMovingGeometry)
-      if withLoop {
-        let sampling = sampler.needsRecheck(loop, on: layer, key: "loop", now: now)
-        #expect(sampling == (now < 101))
+      for (index, loop) in loops.enumerated() {
+        let sampling = sampler.needsRecheck(loop, on: layer, key: "loop-\(index)", now: now)
+        #expect(sampling == (now < 100 + loop.duration))
       }
+      // Timing out the finite effect must not restart an expired joint cycle.
       #expect(sampler.finishPass(now: now) == (now < 160))
     }
     let replacement = CABasicAnimation(keyPath: "position.x")

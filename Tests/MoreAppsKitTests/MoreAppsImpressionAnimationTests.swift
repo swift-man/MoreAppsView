@@ -173,15 +173,20 @@ struct MoreAppsImpressionAnimationTests {
     #expect(events == [.impression(appID: "sample")])
   }
 
-  @Test
-  func explicitRefreshRechecksPausedReplacementOnce() async throws {
+  @Test(arguments: [true, false])
+  func explicitRefreshRechecksPausedReplacementOnce(reparent: Bool) async throws {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
     let host = UIView(frame: window.bounds)
     let row = MoreAppsView(configuration: .init(showsTitle: false))
     row.frame = host.bounds
     host.alpha = 0
     window.addSubview(host)
-    host.addSubview(row)
+    let container = UIView(frame: host.bounds)
+    let original = UIView(frame: host.bounds)
+    original.alpha = 0
+    window.addSubview(original)
+    (reparent ? original : host).addSubview(container)
+    container.addSubview(row)
     window.isHidden = false
     defer { window.isHidden = true }
     let applied = AsyncTestSignal()
@@ -210,9 +215,22 @@ struct MoreAppsImpressionAnimationTests {
     await row.waitForPendingImpressions()
     #expect(events.isEmpty)
     #expect(host.layer.presentation()?.opacity == 0)
-    replace(with: 1)
+    #expect(row.isObservingImpressions)
+    if reparent {
+      let reveal = CABasicAnimation(keyPath: "opacity")
+      reveal.beginTime = 9
+      reveal.duration = 2
+      reveal.fromValue = 0
+      reveal.toValue = 1
+      host.layer.add(reveal, forKey: "fade")
+      host.layer.timeOffset = 10.5
+      host.addSubview(container)
+    } else {
+      replace(with: 1)
+    }
     row.refreshImpressions()
     await delivered.wait()
+    #expect(!row.isObservingImpressions)
     row.refreshImpressions()
     await row.waitForPendingImpressions()
     #expect(events == [.impression(appID: "sample")])

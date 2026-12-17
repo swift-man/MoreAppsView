@@ -355,13 +355,77 @@ struct MoreAppsViewportTests {
     host.contentOffset.y = 600
     await row.waitForPendingImpressions()
     #expect(offsets == [600])
+    #expect(!row.isObservingImpressions)
     row.setApps(apps)
     await delivered.wait(forCount: 2)
+    #expect(!row.isObservingImpressions)
     await row.load(using: StaticMoreAppsProvider(apps: apps))
     await delivered.wait(forCount: 3)
     await row.reload()
     await delivered.wait(forCount: 4)
     #expect(offsets == [600, 600, 600, 600])
+  }
+
+  @Test
+  func stoppingObservationCancelsRetryAndAllowsReconnection() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    let host = UIScrollView(frame: window.bounds)
+    let row = UIView(frame: host.bounds)
+    window.addSubview(host)
+    host.addSubview(row)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let visibility = MoreAppsVisibility()
+    var changes = 0
+    visibility.observeHosts(of: row) { changes += 1 }
+    visibility.recheckAfterLayerChange()
+    #expect(visibility.hasPendingRecheck)
+    visibility.stopObserving()
+    #expect(!visibility.hasPendingRecheck)
+    host.contentOffset.y = 10
+    #expect(changes == 0)
+    visibility.observeHosts(of: row) { changes += 1 }
+    host.contentOffset.y = 20
+    #expect(changes > 0)
+  }
+
+  @Test
+  func increasingLimitResumesObservationOnlyForUnseenApps() async {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1600, height: 600))
+    let host = UIView(frame: window.bounds)
+    window.addSubview(host)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let row = MoreAppsView(configuration: .init(showsTitle: false, maximumNumberOfItems: 1))
+    row.frame = host.bounds
+    host.addSubview(row)
+    let delivered = AsyncTestSignal()
+    let applied = AsyncTestSignal()
+    var ids: [String] = []
+    row.snapshotDidApply = { applied.signal() }
+    row.onEvent = { event in
+      guard case .impression(let id) = event else { return }
+      ids.append(id)
+      delivered.signal()
+    }
+    row.setApps([
+      TestFixtures.app(id: "first", platforms: [.current]),
+      TestFixtures.app(id: "second", bundleIdentifier: "com.example.second", platforms: [.current], sortOrder: 1),
+    ])
+    await applied.wait()
+    row.layoutIfNeeded()
+    await delivered.wait()
+    host.isHidden = true
+    row.update(configuration: .init(showsTitle: false))
+    await applied.wait(forCount: 2)
+    row.layoutIfNeeded()
+    await row.waitForPendingImpressions()
+    #expect(ids == ["first"])
+    #expect(row.isObservingImpressions)
+    host.isHidden = false
+    await delivered.wait(forCount: 2)
+    #expect(ids == ["first", "second"])
+    #expect(!row.isObservingImpressions)
   }
 
   @Test
