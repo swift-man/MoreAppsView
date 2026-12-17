@@ -13,6 +13,42 @@ import UIKit
 
 @MainActor
 struct MoreAppsAnimationSamplingTests {
+  enum FiniteEffect: CaseIterable, Sendable {
+    case count, duration, delayed
+  }
+
+  @Test(arguments: FiniteEffect.allCases, [true, false])
+  func finiteEffectsStopAtTheirOriginalDeadline(effect: FiniteEffect, withLoop: Bool) {
+    let sampler = MoreAppsAnimationSampling()
+    let layer = CALayer()
+    let move = CABasicAnimation(keyPath: "position.x")
+    move.duration = 1
+    move.beginTime = 100
+    switch effect {
+    case .count: move.repeatCount = 600
+    case .duration: move.repeatDuration = 600
+    case .delayed: move.beginTime = 700
+    }
+    let loop = CABasicAnimation(keyPath: "opacity")
+    loop.duration = 1
+    loop.repeatCount = .infinity
+    for now in [100.0, 102, 159.9, 160, 161] {
+      sampler.prepare(for: "app")
+      let active = sampler.needsRecheck(move, on: layer, key: "move", now: now)
+      #expect(active == (now < 160))
+      #expect(sampler.hasMovingGeometry)
+      if withLoop {
+        let sampling = sampler.needsRecheck(loop, on: layer, key: "loop", now: now)
+        #expect(sampling == (now < 101))
+      }
+      #expect(sampler.finishPass(now: now) == (now < 160))
+    }
+    let replacement = CABasicAnimation(keyPath: "position.x")
+    replacement.duration = 1
+    sampler.prepare(for: "app")
+    #expect(sampler.needsRecheck(replacement, on: layer, key: "move", now: 162))
+  }
+
   @Test(arguments: [120.0, 0.5])
   func reverseLoopStopsAtCycleOrStart(position: Double) {
     let sampler = MoreAppsAnimationSampling()

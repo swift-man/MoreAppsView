@@ -23,22 +23,31 @@ final class MoreAppsAnimationSampling {
     let delay: Double
   }
 
+  private struct Transition {
+    weak var animation: CAAnimation?
+    let deadline: Double
+  }
+
   private static let samplingLimit: Double = 60
+  private var transitions: [Registration: Transition] = [:]
+  private var previousTransitionDeadline: Double?
   private var runs: [Registration: Run] = [:]
   private var appID: String?
   private var runningLoops: [Registration: Run] = [:]
   private let pendingStarts = NSMapTable<CAAnimation, NSNumber>(
     keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
-  private var finiteTransition = false
+  private var transitionDeadline: Double?
   private(set) var hasMovingGeometry = false
   private var overlapDeadline: Double?
 
   func prepare(for id: String?) {
     runningLoops.removeAll(keepingCapacity: true)
-    finiteTransition = false
+    transitionDeadline = nil
     hasMovingGeometry = false
     guard id != appID else { return }
     appID = id
+    transitions.removeAll()
+    previousTransitionDeadline = nil
     pendingStarts.removeAllObjects()
     runs.removeAll()
     overlapDeadline = nil
@@ -46,12 +55,10 @@ final class MoreAppsAnimationSampling {
 
   // A finite transition can reveal a loop after its original budget expired.
   func finishPass(now: Double = CACurrentMediaTime()) -> Bool {
-    if finiteTransition {
-      runs.removeAll()
-      overlapDeadline = nil
-      return true
-    }
-    if runs.count != runningLoops.count {
+    let finiteTransition = transitionDeadline != nil
+    let transitionEnded = !finiteTransition && now < (previousTransitionDeadline ?? now)
+    previousTransitionDeadline = transitionDeadline
+    if transitionEnded || runs.count != runningLoops.count {
       // Removing a blocker can reveal a survivor after its old cycle expired.
       // Restart from this pass, not from a later host refresh.
       runs = runningLoops
@@ -60,12 +67,12 @@ final class MoreAppsAnimationSampling {
     }
     guard runningLoops.count > 1 else {
       overlapDeadline = nil
-      return false
+      return finiteTransition
     }
     if overlapDeadline == nil {
       overlapDeadline = now + overlapWindow()
     }
-    return now < (overlapDeadline ?? now)
+    return finiteTransition || now < (overlapDeadline ?? now)
   }
 
   // Cover a joint cycle at millisecond precision. Bound the extra polling
@@ -165,11 +172,18 @@ final class MoreAppsAnimationSampling {
       runs[registration] = fresh
       return true
     }
-    let active = speed > 0 ? elapsed < span : elapsed > 0
-    if active {
-      finiteTransition = true
-      if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
+    guard speed > 0 ? elapsed < span : elapsed > 0 else { return false }
+    // Clipping must not discard the deadline of an effect that is still moving.
+    if Self.changesGeometry(animation, fallback: key) { hasMovingGeometry = true }
+    let registration = Registration(layer: ObjectIdentifier(layer), key: key)
+    if transitions[registration]?.animation !== animation {
+      transitions = transitions.filter { $0.value.animation != nil }
+      transitions[registration] = Transition(animation: animation, deadline: now + Self.samplingLimit)
     }
-    return active
+    // Exhausting a budget is not a transition ending. Do not rearm loops
+    // merely because an unchanged, still active effect reached its limit.
+    guard let transition = transitions[registration], now < transition.deadline else { return false }
+    transitionDeadline = max(transitionDeadline ?? now, transition.deadline)
+    return true
   }
 }

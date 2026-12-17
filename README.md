@@ -406,7 +406,10 @@ stop polling. Changing a host layer's `beginTime`, `timeOffset`, or `speed`
 triggers a fresh check. A fully transparent observed host without an opacity
 animation suspends checks until visibility changes.
 A single perpetual effect is sampled for one cycle per app and registration.
-Loops get a fresh sampling cycle after a finite transition, a host's return
+Finite effects, including finite repeats, are sampled for up to 60 seconds
+from first observation, including any start delay. Reaching this limit does
+not restart other effects. Loops get a fresh cycle after a finite transition
+ends within its budget, a host's return
 from hidden or zero opacity, a host layer seek or speed change, or a viewport
 change such as scrolling. For multiple loops, the extra sampling window
 covers one joint cycle (periods rounded to milliseconds), with a minimum of
