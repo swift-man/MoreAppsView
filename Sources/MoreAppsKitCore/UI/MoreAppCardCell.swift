@@ -8,8 +8,9 @@
 
 import UIKit
 
+// Tests subclass the cell to supply tvOS focus and motion state without an active scene.
 @MainActor
-final class MoreAppCardCell: UICollectionViewCell {
+class MoreAppCardCell: UICollectionViewCell {
   static let reuseIdentifier = "MoreAppCardCell"
 
   private static let cardBackgroundColor: UIColor = {
@@ -117,6 +118,7 @@ final class MoreAppCardCell: UICollectionViewCell {
 
   #if os(tvOS)
     override var canBecomeFocused: Bool { true }
+    var reduceMotionEnabled: Bool { UIAccessibility.isReduceMotionEnabled }
 
     @objc private func reduceMotionDidChange(_ notification: Notification) {
       guard isFocused else { return }
@@ -148,7 +150,7 @@ final class MoreAppCardCell: UICollectionViewCell {
         focused
         ? MoreAppsCardMetrics.focusScale(
           width: bounds.width, spacing: spacing, edgeInset: edgeInset,
-          reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
+          reduceMotion: reduceMotion ?? reduceMotionEnabled
         ) : 1
       let target = CGAffineTransform(scaleX: scale, y: scale)
       if transform != target { transform = target }
