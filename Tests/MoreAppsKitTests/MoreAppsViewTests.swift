@@ -390,7 +390,7 @@ struct MoreAppsViewTests {
   func testCardExposesCombinedAccessibilityAction() {
     let cell = MoreAppCardCell(frame: .zero)
     cell.configure(
-      with: TestFixtures.app(),
+      with: TestFixtures.app(platforms: [.current]),
       configuration: .default,
       imageLoader: MoreAppsImageLoader.shared
     )
@@ -406,8 +406,8 @@ struct MoreAppsViewTests {
   func testPlatformPresentationCardDescribesItsPlatformBehavior() {
     let cell = MoreAppCardCell(frame: .zero)
     cell.configure(
-      with: TestFixtures.app(),
-      configuration: .init(selectionBehavior: .platformPresentation),
+      with: TestFixtures.app(platforms: [.current]),
+      configuration: .init(allowedCustomDeepLinkSchemes: ["sample"], selectionBehavior: .platformPresentation),
       imageLoader: MoreAppsImageLoader.shared
     )
 
@@ -483,10 +483,16 @@ struct MoreAppsViewTests {
   @Test
   func testEventsWaitForAHandlerBeforeDelivery() async {
     let view = MoreAppsView()
+    view.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    let window = UIWindow(frame: view.bounds)
+    window.addSubview(view)
+    window.isHidden = false
+    defer { window.isHidden = true }
+    view.layoutIfNeeded()
     view.setApps([TestFixtures.app(platforms: [.current])])
     await Task.yield()
 
-    let collectionView = view.subviews
+    let collectionView = view.viewportSubviews
       .compactMap { $0 as? UICollectionView }
       .first!
     view.collectionView(
@@ -510,12 +516,18 @@ struct MoreAppsViewTests {
   @Test
   func testEventDeliveryTaskDoesNotKeepViewAlive() async {
     var view: MoreAppsView? = MoreAppsView()
+    view?.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+    if let view { window.addSubview(view) }
+    window.isHidden = false
+    defer { window.isHidden = true }
+    view?.layoutIfNeeded()
     weak let weakView = view
     let app = TestFixtures.app(platforms: [.current])
     view?.setApps([app])
     await Task.yield()
 
-    weak let collectionView = view?.subviews
+    weak let collectionView = view?.viewportSubviews
       .compactMap { $0 as? UICollectionView }
       .first
     var deliveredEventCount = 0
@@ -554,6 +566,7 @@ struct MoreAppsViewTests {
       return
     }
 
+    view?.removeFromSuperview()
     view = nil
     let releasedWhenExternallyUnreferenced = weakView == nil
     shouldRequeue = false

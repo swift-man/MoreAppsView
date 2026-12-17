@@ -73,6 +73,25 @@
       return view
     }
 
+    /// Measures at the proposed width and limits the viewport to a finite height proposal.
+    public func sizeThatFits(
+      _ proposal: ProposedViewSize, uiView: MoreAppsView, context: Context
+    ) -> CGSize? {
+      if uiView.isHidden {
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 0
+        return CGSize(width: width, height: 0)
+      }
+      guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+      var size = uiView.systemLayoutSizeFitting(
+        CGSize(width: width, height: 0),
+        withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+      )
+      if let height = proposal.height, height.isFinite {
+        size.height = min(size.height, max(0, height))
+      }
+      return size
+    }
+
     /// Synchronizes SwiftUI input with the underlying UIKit view.
     public func updateUIView(
       _ uiView: MoreAppsView,

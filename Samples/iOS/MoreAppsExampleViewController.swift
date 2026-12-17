@@ -26,15 +26,24 @@ final class MoreAppsExampleViewController: UIViewController {
     super.viewDidLoad()
 
     view.backgroundColor = .systemBackground
+    let scrollView = UIScrollView()
+    scrollView.translatesAutoresizingMaskIntoConstraints = false
     moreAppsView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(moreAppsView)
+    view.addSubview(scrollView)
+    scrollView.addSubview(moreAppsView)
 
+    let safe = view.safeAreaLayoutGuide
+    let content = scrollView.contentLayoutGuide
     NSLayoutConstraint.activate([
-      moreAppsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      moreAppsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      moreAppsView.bottomAnchor.constraint(
-        equalTo: view.safeAreaLayoutGuide.bottomAnchor
-      ),
+      scrollView.topAnchor.constraint(equalTo: safe.topAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+      scrollView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+      moreAppsView.topAnchor.constraint(equalTo: content.topAnchor),
+      moreAppsView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+      moreAppsView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      moreAppsView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      moreAppsView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
     ])
 
     moreAppsView.onEvent = { event in

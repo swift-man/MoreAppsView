@@ -15,6 +15,8 @@ import UIKit
 /// renders changes with a diffable data source, and owns no view-controller state.
 @MainActor
 public final class MoreAppsView: UIView {
+  static let titleSpacing: CGFloat = 8
+
   private enum Section {
     case main
   }
@@ -38,9 +40,17 @@ public final class MoreAppsView: UIView {
   /// instances; ownership is exclusive and the most recent assignment wins.
   public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
     didSet {
+      titleLabel.showsBackdrop = focusedBackgroundView != nil
+      #if os(tvOS)
+        titleTopConstraint.constant = titleLabel.showsBackdrop ? MoreAppsTitleLabel.backdropVerticalPadding : 0
+      #endif
       guard oldValue !== focusedBackgroundView else { return }
       oldValue?.detach(ownerID: focusedBackgroundOwnerID)
-      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID)
+      focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) {
+        [weak self, weak background = focusedBackgroundView] in
+        guard let self, self.focusedBackgroundView === background else { return }
+        self.focusedBackgroundView = nil
+      }
       renderFocusedBackground(
         appID: store.focusedAppID,
         imageURL: store.focusedBackgroundImageURL,
@@ -52,8 +62,12 @@ public final class MoreAppsView: UIView {
   private var configuration: MoreAppsConfiguration
   private var imageLoader: any MoreAppsImageLoading
   private let flowLayout: UICollectionViewFlowLayout
+  private let viewport = UIScrollView()
+  private let visibility = MoreAppsVisibility()
+  private var impressionCheckTask: Task<Void, Never>?
+  private var renderedSessionID: Int?
   private let collectionView: UICollectionView
-  private let titleLabel = UILabel()
+  private let titleLabel = MoreAppsTitleLabel()
   private let store: StoreOf<MoreAppsFeature>
   private let focusedBackgroundOwnerID = UUID()
   private var dataSource: UICollectionViewDiffableDataSource<Section, MoreApp.ID>!
@@ -61,6 +75,7 @@ public final class MoreAppsView: UIView {
   private var currentApps: [MoreApp.ID: MoreApp] = [:]
   private var currentOrderedApps: [MoreApp] = []
   private var hasAppliedSnapshot = false
+  var snapshotDidApply: (() -> Void)?
   private var eventDeliveryTask: Task<Void, Never>?
   private var collectionHeightConstraint: NSLayoutConstraint!
   private var titleLeadingConstraint: NSLayoutConstraint!
@@ -164,6 +179,7 @@ public final class MoreAppsView: UIView {
   public func setApps(_ apps: [MoreApp]) {
     provider = nil
     store.send(.setApps(apps))
+    updateVisibility(isEmpty: store.apps.isEmpty)
   }
 
   /// Loads and displays an app catalog from a provider.
@@ -184,6 +200,16 @@ public final class MoreAppsView: UIView {
   public func reload() async {
     guard let provider else { return }
     await store.send(.load(provider)).finish()
+  }
+
+  /// Requests a visibility check after adding, replacing, or removing a Core Animation
+  /// effect directly on a host layer without changing a UIKit property.
+  /// Call once per change, not every frame: this restarts animation sampling.
+  /// This does not start a new data session or repeat recorded impressions.
+  public func refreshImpressions() {
+    visibility.resetSampling()
+    scheduleImpressionCheck()
+    visibility.recheckAfterLayerChange()
   }
 
   func update(imageLoader newImageLoader: any MoreAppsImageLoading) {
@@ -214,13 +240,14 @@ public final class MoreAppsView: UIView {
     updateTitleLayoutConstraints()
     flowLayout.minimumInteritemSpacing = configuration.cardSpacing
     flowLayout.minimumLineSpacing = configuration.cardSpacing
-    isHidden = configuration.hidesWhenEmpty && currentOrderedApps.isEmpty
 
     if previousMaximum != configuration.maximumNumberOfItems {
       store.send(
         .setMaximumNumberOfItems(configuration.maximumNumberOfItems)
       )
     }
+
+    updateVisibility(isEmpty: store.apps.isEmpty)
 
     if previousAllowedSchemes != configuration.allowedCustomDeepLinkSchemes {
       store.send(
@@ -244,11 +271,39 @@ public final class MoreAppsView: UIView {
   public override func layoutSubviews() {
     super.layoutSubviews()
     updateLayoutMetrics()
+    scheduleImpressionCheck()
+  }
+
+  /// Refreshes host scroll observations when this row enters or leaves a window.
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    refreshHostVisibility()
+  }
+
+  /// Reconnects scroll observations when moving between hosts in the same window.
+  public override func didMoveToSuperview() {
+    super.didMoveToSuperview()
+    refreshHostVisibility()
+  }
+
+  private func refreshHostVisibility() {
+    visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
+    scheduleImpressionCheck()
   }
 
   private func setUpViews() {
-    clipsToBounds = false
+    clipsToBounds = true
     isHidden = configuration.hidesWhenEmpty
+
+    viewport.translatesAutoresizingMaskIntoConstraints = false
+    viewport.contentInsetAdjustmentBehavior = .never
+    viewport.delegate = self
+    #if os(iOS)
+      viewport.scrollsToTop = false
+    #endif
+    addSubview(viewport)
+    let content = viewport.contentLayoutGuide
+    let frameGuide = viewport.frameLayoutGuide
 
     titleLabel.translatesAutoresizingMaskIntoConstraints = false
     titleLabel.font = .preferredFont(forTextStyle: .title3)
@@ -262,13 +317,13 @@ public final class MoreAppsView: UIView {
         bundle: .module
       )
     titleLabel.isHidden = !configuration.showsTitle
-    addSubview(titleLabel)
+    viewport.addSubview(titleLabel)
 
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.backgroundColor = .clear
     collectionView.showsHorizontalScrollIndicator = false
     collectionView.alwaysBounceHorizontal = true
-    collectionView.clipsToBounds = false
+    collectionView.clipsToBounds = true
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.delegate = self
     collectionView.register(
@@ -278,7 +333,7 @@ public final class MoreAppsView: UIView {
     #if os(tvOS)
       collectionView.remembersLastFocusedIndexPath = true
     #endif
-    addSubview(collectionView)
+    viewport.addSubview(collectionView)
 
     let collectionHeightConstraint = collectionView.heightAnchor.constraint(
       equalToConstant: 128
@@ -286,28 +341,42 @@ public final class MoreAppsView: UIView {
     self.collectionHeightConstraint = collectionHeightConstraint
 
     titleLeadingConstraint = titleLabel.leadingAnchor.constraint(
-      equalTo: leadingAnchor,
+      equalTo: content.leadingAnchor,
       constant: configuration.contentInsets.leading
     )
     titleTrailingConstraint = titleLabel.trailingAnchor.constraint(
-      lessThanOrEqualTo: trailingAnchor,
+      lessThanOrEqualTo: content.trailingAnchor,
       constant: -configuration.contentInsets.trailing
     )
-    titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: topAnchor)
+    titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: content.topAnchor)
     collectionTopToTitleConstraint = collectionView.topAnchor.constraint(
       equalTo: titleLabel.bottomAnchor,
-      constant: 8
+      constant: Self.titleSpacing
     )
     collectionTopConstraint = collectionView.topAnchor.constraint(
-      equalTo: topAnchor
+      equalTo: content.topAnchor
     )
 
+    // Preserve the row beside ordinary labels, but allow required host heights.
+    let noStretch = frameGuide.heightAnchor.constraint(lessThanOrEqualTo: content.heightAnchor)
+    noStretch.priority = .defaultLow + 2
+    let resistCompression = frameGuide.heightAnchor.constraint(greaterThanOrEqualTo: content.heightAnchor)
+    resistCompression.priority = .defaultHigh + 1
+    titleLabel.setContentHuggingPriority(.defaultLow + 3, for: .vertical)
+    titleLabel.setContentCompressionResistancePriority(.defaultHigh + 2, for: .vertical)
     let constraints: [NSLayoutConstraint] = [
+      viewport.topAnchor.constraint(equalTo: topAnchor),
+      viewport.bottomAnchor.constraint(equalTo: bottomAnchor),
+      viewport.leadingAnchor.constraint(equalTo: leadingAnchor),
+      viewport.trailingAnchor.constraint(equalTo: trailingAnchor),
+      content.widthAnchor.constraint(equalTo: frameGuide.widthAnchor),
+      noStretch,
+      resistCompression,
       titleLeadingConstraint,
       titleTrailingConstraint,
-      collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
-      collectionView.bottomAnchor.constraint(equalTo: bottomAnchor),
+      collectionView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      collectionView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      collectionView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
       collectionHeightConstraint,
     ]
     NSLayoutConstraint.activate(constraints)
@@ -356,16 +425,28 @@ public final class MoreAppsView: UIView {
     }
   }
 
+  private func updateVisibility(isEmpty: Bool) {
+    let hidden = configuration.hidesWhenEmpty && isEmpty
+    guard hidden != isHidden else { return }
+    isHidden = hidden
+    invalidateIntrinsicContentSize()
+  }
+
   private func render(
     apps: [MoreApp],
     focusedAppID: MoreApp.ID?,
     focusedBackgroundImageURL: URL?,
     dataSessionID: Int
   ) {
-    isHidden = configuration.hidesWhenEmpty && apps.isEmpty
+    updateVisibility(isEmpty: apps.isEmpty)
 
+    let newSession = renderedSessionID != dataSessionID
+    if newSession { visibility.resetSampling() }
+    renderedSessionID = dataSessionID
     if apps != currentOrderedApps {
       applySnapshot(apps: apps)
+    } else if newSession {
+      scheduleImpressionCheck()
     }
     renderFocusedBackground(
       appID: focusedAppID,
@@ -398,7 +479,10 @@ public final class MoreAppsView: UIView {
     dataSource.apply(
       snapshot,
       animatingDifferences: hasAppliedSnapshot
-    )
+    ) { [weak self] in
+      self?.scheduleImpressionCheck()
+      self?.snapshotDidApply?()
+    }
     hasAppliedSnapshot = true
   }
 
@@ -490,39 +574,14 @@ public final class MoreAppsView: UIView {
   }
 
   private func updateLayoutMetrics() {
-    #if os(tvOS)
-      let cardWidth: CGFloat = 420
-      let baseCardHeight: CGFloat = 168
-      let iconSize: CGFloat = 96
-      let focusPadding: CGFloat = UIAccessibility.isReduceMotionEnabled ? 8 : 16
-    #else
-      let accessibilitySize = traitCollection.preferredContentSizeCategory
-        .isAccessibilityCategory
-      let regularWidth = traitCollection.horizontalSizeClass == .regular
-      let cardWidth: CGFloat = accessibilitySize ? 300 : (regularWidth ? 260 : 220)
-      let baseCardHeight: CGFloat = accessibilitySize ? 152 : 112
-      let iconSize: CGFloat = 64
-      let focusPadding: CGFloat = 0
-    #endif
-
-    let nameHeight =
-      UIFont.preferredFont(
-        forTextStyle: .headline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2
-    let subtitleHeight =
-      configuration.showsSubtitle
-      ? UIFont.preferredFont(
-        forTextStyle: .subheadline,
-        compatibleWith: traitCollection
-      ).lineHeight * 2 + 3
-      : 0
-    let contentHeight = max(iconSize, nameHeight + subtitleHeight) + 28
-    let cardSize = CGSize(
-      width: cardWidth,
-      height: max(baseCardHeight, ceil(contentHeight))
-    )
-
+    let row = rowMetrics(for: bounds.width)
+    collectionHeightConstraint.constant = row.height
+    collectionTopToTitleConstraint.constant = row.spacing
+    guard let cardSize = row.cardSize else {
+      collectionView.isHidden = true
+      return
+    }
+    let focusPadding = MoreAppsCardMetrics.focusPadding(for: cardSize.height)
     let direction = effectiveUserInterfaceLayoutDirection
     let left =
       direction == .rightToLeft
@@ -540,10 +599,51 @@ public final class MoreAppsView: UIView {
       bottom: configuration.contentInsets.bottom + focusPadding,
       right: right
     )
-    collectionHeightConstraint.constant =
-      cardSize.height
-      + flowLayout.sectionInset.top
-      + flowLayout.sectionInset.bottom
+    collectionView.isHidden = false
+  }
+
+  private func rowMetrics(for width: CGFloat) -> (cardSize: CGSize?, height: CGFloat, spacing: CGFloat) {
+    let insets = configuration.contentInsets
+    let available = width - insets.leading - insets.trailing
+    guard available >= MoreAppsCardMetrics.minimumWidth else { return (nil, 0, 0) }
+    let card = MoreAppsCardMetrics(
+      traits: traitCollection, availableWidth: available, showsSubtitle: configuration.showsSubtitle
+    ).size
+    let height = card.height + insets.top + insets.bottom + 2 * MoreAppsCardMetrics.focusPadding(for: card.height)
+    return (card, height, Self.titleSpacing)
+  }
+
+  /// Supplies row metrics for a required width while UIKit evaluates the
+  /// host's constraints and fitting priorities.
+  /// This applies to direct measurements only. When measuring a parent,
+  /// lay out the row at its new width first to update its height constraints.
+  public override func systemLayoutSizeFitting(
+    _ targetSize: CGSize,
+    withHorizontalFittingPriority horizontal: UILayoutPriority,
+    verticalFittingPriority vertical: UILayoutPriority
+  ) -> CGSize {
+    guard horizontal == .required, vertical != .required,
+      targetSize.width.isFinite, targetSize.width > 0,
+      targetSize.width != UIView.layoutFittingExpandedSize.width
+    else {
+      return super.systemLayoutSizeFitting(
+        targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+    }
+    let row = rowMetrics(for: targetSize.width)
+    let previousHeight = collectionHeightConstraint.constant
+    let previousSpacing = collectionTopToTitleConstraint.constant
+    guard row.height != previousHeight || row.spacing != previousSpacing else {
+      return super.systemLayoutSizeFitting(
+        targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+    }
+    defer {
+      collectionHeightConstraint.constant = previousHeight
+      collectionTopToTitleConstraint.constant = previousSpacing
+    }
+    collectionHeightConstraint.constant = row.height
+    collectionTopToTitleConstraint.constant = row.spacing
+    return super.systemLayoutSizeFitting(
+      targetSize, withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
   }
 }
 
@@ -556,6 +656,18 @@ extension MoreAppsView: UICollectionViewDelegate {
       with coordinator: UIFocusAnimationCoordinator
     ) {
       updateFocusedApp(at: context.nextFocusedIndexPath)
+      if let indexPath = context.nextFocusedIndexPath {
+        revealFocusedCard(at: indexPath, animated: !UIAccessibility.isReduceMotionEnabled)
+      }
+    }
+
+    func revealFocusedCard(at indexPath: IndexPath, animated: Bool) {
+      guard let item = collectionView.layoutAttributesForItem(at: indexPath) else { return }
+      let insets = flowLayout.sectionInset
+      let margin = min(insets.left, insets.right)
+      let target = item.frame.insetBy(dx: -margin, dy: 0)
+      guard !collectionView.bounds.contains(target) else { return }
+      collectionView.scrollRectToVisible(target, animated: animated)
     }
   #endif
 
@@ -570,15 +682,49 @@ extension MoreAppsView: UICollectionViewDelegate {
     store.send(.selected(appID: appID))
   }
 
+  /// Rechecks cards when either scroll view reveals new content.
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    visibility.resetSampling()
+    scheduleImpressionCheck()
+  }
+
+  private func scheduleImpressionCheck() {
+    guard window != nil, impressionCheckTask == nil else { return }
+    impressionCheckTask = Task { @MainActor [weak self] in
+      guard let self else { return }
+      defer { impressionCheckTask = nil }
+      guard window != nil, renderedSessionID == store.dataSessionID else { return }
+      visibility.observeHosts(of: self) { [weak self] in self?.scheduleImpressionCheck() }
+      for indexPath in collectionView.indexPathsForVisibleItems {
+        recordImpressionIfVisible(at: indexPath)
+      }
+    }
+  }
+
+  // Tests await both stages before asserting that no impression was delivered.
+  func waitForPendingImpressions() async {
+    await impressionCheckTask?.value
+    scheduleEventDeliveryIfNeeded()
+    await eventDeliveryTask?.value
+  }
+
   /// Records the first visible impression for an app in the current data session.
   public func collectionView(
     _ collectionView: UICollectionView,
     willDisplay cell: UICollectionViewCell,
     forItemAt indexPath: IndexPath
   ) {
-    guard let appID = dataSource.itemIdentifier(for: indexPath) else {
-      return
-    }
+    scheduleImpressionCheck()
+  }
+
+  private func recordImpressionIfVisible(at indexPath: IndexPath) {
+    guard !isHidden, !collectionView.isHidden,
+      let appID = dataSource?.itemIdentifier(for: indexPath),
+      !store.impressedAppIDs.contains(appID),
+      let cell = collectionView.cellForItem(at: indexPath) as? MoreAppCardCell,
+      cell.representedAppID == appID
+    else { return }
+    guard visibility.isVisible(cell, appID: appID) else { return }
     store.send(.itemBecameVisible(appID: appID))
   }
 }

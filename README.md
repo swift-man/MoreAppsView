@@ -151,8 +151,10 @@ await moreAppsView.load(using: provider)
 
 ## iOS integration
 
-Add the view to any UIKit hierarchy. Platform presentation takes an explicit host
-controller instead of discovering one from global application state:
+Use a vertically scrolling host so large accessibility text remains reachable
+in landscape. If the screen already scrolls vertically, add the row to that
+content instead of nesting another vertical scroll view. Platform presentation
+takes an explicit host controller:
 
 ```swift
 final class AppsViewController: UIViewController {
@@ -167,14 +169,24 @@ final class AppsViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
 
+    let scrollView = UIScrollView()
+    scrollView.translatesAutoresizingMaskIntoConstraints = false
     moreAppsView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(moreAppsView)
+    view.addSubview(scrollView)
+    scrollView.addSubview(moreAppsView)
+
+    let safe = view.safeAreaLayoutGuide
+    let content = scrollView.contentLayoutGuide
     NSLayoutConstraint.activate([
-      moreAppsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      moreAppsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      moreAppsView.bottomAnchor.constraint(
-        equalTo: view.safeAreaLayoutGuide.bottomAnchor
-      ),
+      scrollView.topAnchor.constraint(equalTo: safe.topAnchor),
+      scrollView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+      scrollView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+      moreAppsView.topAnchor.constraint(equalTo: content.topAnchor),
+      moreAppsView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+      moreAppsView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+      moreAppsView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+      moreAppsView.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
     ])
 
     moreAppsView.onEvent = { event in
@@ -186,8 +198,12 @@ final class AppsViewController: UIViewController {
 }
 ```
 
-iPhone cards default to about 220 points wide and adapt for iPad and accessibility
-content sizes. Dynamic Type, semantic colors, VoiceOver, and touch highlighting
+At standard text sizes, iOS cards use up to 340 points in compact layouts and
+380 in regular layouts. Accessibility sizes use up to 480 points. Cards fit
+the available width after insets. At accessibility sizes or below 220 points
+of available width, the icon moves above the text and the app name can span
+four lines, with up to three lines for the subtitle. Allow the row to grow
+vertically. Dynamic Type, semantic colors, VoiceOver, and touch highlighting
 are enabled by default. With `.platformPresentation`, a successful deep link
 opens the installed app; otherwise StoreKit displays Apple's App Store overlay
 in the view controller's active window scene. If the overlay cannot load, the
@@ -199,9 +215,14 @@ for a complete example.
 ## tvOS integration
 
 The UIKit setup is the same on tvOS. Only apps with a `.tvOS` destination are
-displayed. Cards are larger and use the Focus Engine, coordinated focus scaling,
-elevated z-order, additional clipping insets, and reduced animation when Reduce
-Motion is enabled.
+displayed. Cards fit the available width up to 600 points, with 32 points
+between them by default. Below 360 points of card width, the icon moves
+above the text. Action captions wrap at narrow widths.
+The row clips scrolling cards and shadows at its bounds. Focus adds a border
+and shadow within the row. Scaling respects both card spacing and the
+smaller horizontal inset. It stops when either inset is zero or Reduce Motion
+is enabled. Attaching a focused background also adds a
+dark gradient behind the white section title.
 
 ```swift
 final class TVAppsViewController: UIViewController {
@@ -373,9 +394,42 @@ current storefront, or the app was installed.
 ## Events and privacy
 
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
-events. An impression is emitted at most once per app in a data session, even when
-the same cell scrolls off screen and reappears. Calling `setApps`, or completing a
-new provider load, begins a new impression session.
+events. An impression requires the card to intersect the window and every
+clipping ancestor, including host scroll views. Scene-backed windows only
+count impressions while foreground-active and recheck on scene activation.
+Visibility is rechecked when
+the row or an ancestor moves, transforms, changes its clipping or hidden state,
+or crosses zero opacity. Rotated cards must have visible area after clipping.
+During UIKit transitions, impressions use the displayed cell position and opacity.
+Grouped transitions use the same visibility checks. Paused and completed effects
+stop polling. Changing a host layer's `beginTime`, `timeOffset`, or `speed`
+triggers a fresh check. A fully transparent observed host without an opacity
+animation suspends checks until visibility changes.
+A single perpetual effect is sampled for one cycle per app and registration.
+Finite effects, including finite repeats, are sampled for up to 60 seconds
+from first observation, including any start delay. Reaching this limit does
+not restart other effects. Loops get a fresh cycle after a finite transition
+ends within its budget, a host's return
+from hidden or zero opacity, a host layer seek or speed change, or a viewport
+change such as scrolling. For multiple loops, the extra sampling window
+covers one joint cycle (periods rounded to milliseconds), with a minimum of
+five seconds. Individual and joint sampling windows are capped at 60 seconds
+including start delays. Reverse playback samples from the current position
+and stops at the start boundary. A first overlap beyond this window
+can be missed. Changing the set of loops or replacing one restarts the window.
+Cards fully clipped by static geometry skip opacity-only polling.
+Removing a loop gives the remaining effects a fresh cycle.
+If a UIKit host adds, replaces, or removes an animation directly on a layer
+without changing a view property, call
+`moreAppsView.refreshImpressions()` once immediately afterwards, not every frame.
+Each call restarts animation sampling for cards that have not yet recorded
+an impression. Previously recorded impressions are preserved. A one-time
+follow-up also checks paused layers after their presentation updates.
+Call the same method if a container moves between scroll views without a
+layout pass, so the row can reconnect to its new ancestors.
+An impression is emitted at most once per app in a data session, even when
+the same cell scrolls off screen and reappears. Calling `setApps` or successfully
+loading a provider begins a new impression session. A failed load preserves it.
 
 The callback is purely local. MoreAppsKit includes no analytics SDK, persists no
 events to disk, collects no user data, and sends no analytics traffic. It retains
@@ -387,8 +441,22 @@ them.
 `MoreAppsConfiguration` controls the title, title visibility, empty-state hiding,
 corner radius, card spacing, directional insets, result limit, subtitle visibility,
 trusted custom deep-link schemes, selection behavior, and placeholder SF Symbol.
+The card row hides when the space after horizontal insets cannot fit the
+icon and its margins (84 pt on iOS, 124 pt on tvOS). The row height and the
+gap below the optional title collapse to zero. When space returns, the row
+resizes for the current width and text size. If a UIKit host fixes the height
+below the natural content height, the title and row scroll vertically together
+inside the view. Cards still scroll horizontally.
+
+The symbol remains during loading or after cancellation.
+Missing or failed icons use the app's first
+non-whitespace character when available. Cards show an App Store caption when
+no permitted deep link exists and a valid store destination is available.
+An open action indicates an eligible link, not a verified installation.
 A `nil` title uses the package's English/Korean string catalog (`More Apps` /
 `다른 앱 둘러보기`). Supply `title` to override localization.
+Action captions and their cached measurements use the package language
+selected at launch. Runtime language switching is not supported.
 
 ## SwiftUI
 
@@ -403,6 +471,11 @@ MoreAppsSwiftUIView(
 )
 ```
 
+The wrapper measures the row at the width proposed by SwiftUI. With
+`hidesWhenEmpty` enabled, it reports zero height when filtering leaves no
+apps and restores the row when the catalog has visible apps again. A finite
+height proposal limits the viewport so large content scrolls inside the row.
+Use `.fixedSize(horizontal: false, vertical: true)` to preserve the natural height.
 The wrapper accepts an optional `MoreAppsPresenting` implementation when an iOS
 SwiftUI host opts into platform presentation. tvOS and direct-open behavior do
 not require a presenter.
@@ -426,8 +499,8 @@ not require a presenter.
 - `MoreAppsKitNetworking`: the optional Alamofire-backed product containing remote
   catalog and artwork implementations.
 - `MoreAppsFocusedBackgroundView`: optional host-owned full-screen focus artwork.
-- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`, and
-  focus-background synchronization.
+- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`,
+  `refreshImpressions()`, and focus-background synchronization.
 - `MoreAppsSwiftUIView`: SwiftUI adapter around `MoreAppsView`.
 
 Every public declaration includes DocC documentation in source. Internal reducers,
