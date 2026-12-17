@@ -20,6 +20,7 @@ final class MoreAppsImpressionTracker {
   private var sessionID: Int?
   private var pending = Set<MoreApp.ID>()
   private var checkTask: Task<Void, Never>?
+  var isObserving: Bool { visibility.isObserving }
 
   init(
     row: UIView, collectionView: UICollectionView, store: StoreOf<MoreAppsFeature>,
@@ -67,7 +68,10 @@ final class MoreAppsImpressionTracker {
   }
 
   func refresh() {
-    viewportChanged()
+    guard !pending.isEmpty else { return }
+    visibility.resetSampling()
+    // Rebinding cancels the old host's retry. Arm the new one only afterwards.
+    hostChanged()
     visibility.recheckAfterLayerChange()
   }
 

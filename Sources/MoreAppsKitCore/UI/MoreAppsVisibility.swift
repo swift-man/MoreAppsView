@@ -16,6 +16,7 @@ final class MoreAppsVisibility: NSObject {
   private var observations: [NSKeyValueObservation] = []
   private var retry: Task<Void, Never>?
   var hasPendingRecheck: Bool { retry != nil }
+  var isObserving: Bool { !observations.isEmpty }
   private var onChange: (@MainActor () -> Void)?
   private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
 

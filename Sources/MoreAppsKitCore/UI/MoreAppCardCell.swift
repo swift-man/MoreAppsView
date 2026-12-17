@@ -59,6 +59,7 @@ final class MoreAppCardCell: UICollectionViewCell {
   #if os(tvOS)
     private var spacing: CGFloat = 0
     private var edgeInset: CGFloat = 0
+    private var shadowGeometry: (bounds: CGRect, radius: CGFloat)?
   #endif
   private var imageTask: Task<Void, Never>?
   private(set) var representedAppID: MoreApp.ID?
@@ -268,10 +269,11 @@ final class MoreAppCardCell: UICollectionViewCell {
     super.layoutSubviews()
     #if os(tvOS)
       if isFocused { updateFocusScale(true) }
-      layer.shadowPath =
-        UIBezierPath(
-          roundedRect: bounds, cornerRadius: contentView.layer.cornerRadius
-        ).cgPath
+      let radius = contentView.layer.cornerRadius
+      if shadowGeometry?.bounds != bounds || shadowGeometry?.radius != radius {
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        shadowGeometry = (bounds, radius)
+      }
     #endif
   }
 

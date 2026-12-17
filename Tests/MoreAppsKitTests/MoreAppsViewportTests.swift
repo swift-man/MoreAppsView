@@ -355,8 +355,10 @@ struct MoreAppsViewportTests {
     host.contentOffset.y = 600
     await row.waitForPendingImpressions()
     #expect(offsets == [600])
+    #expect(!row.isObservingImpressions)
     row.setApps(apps)
     await delivered.wait(forCount: 2)
+    #expect(!row.isObservingImpressions)
     await row.load(using: StaticMoreAppsProvider(apps: apps))
     await delivered.wait(forCount: 3)
     await row.reload()
@@ -419,9 +421,11 @@ struct MoreAppsViewportTests {
     row.layoutIfNeeded()
     await row.waitForPendingImpressions()
     #expect(ids == ["first"])
+    #expect(row.isObservingImpressions)
     host.isHidden = false
     await delivered.wait(forCount: 2)
     #expect(ids == ["first", "second"])
+    #expect(!row.isObservingImpressions)
   }
 
   @Test

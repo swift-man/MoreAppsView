@@ -680,6 +680,8 @@ extension MoreAppsView: UICollectionViewDelegate {
     impressions.viewportChanged()
   }
 
+  var isObservingImpressions: Bool { impressions.isObserving }
+
   // Tests await both stages before asserting that no impression was delivered.
   func waitForPendingImpressions() async {
     await impressions.waitForCheck()
