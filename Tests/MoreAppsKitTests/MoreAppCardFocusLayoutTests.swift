@@ -32,6 +32,34 @@
       }
     }
 
+    @Test
+    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout() {
+      let frame = CGRect(x: 0, y: 0, width: 400, height: 240)
+      let focused = FocusedCell(frame: frame)
+      let unfocused = MoreAppCardCell(frame: frame)
+      for cell in [focused, unfocused] {
+        cell.configure(
+          with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
+          imageLoader: UnusedLoader()
+        )
+        cell.layoutIfNeeded()
+      }
+
+      let zoom = focused.transform
+      #expect(zoom.a > 1)
+      // Check synchronously: a layout pass could mask a missing observer.
+      for reduced in [true, false] {
+        focused.reduced = reduced
+        NotificationCenter.default.post(name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        #expect(focused.transform == (reduced ? .identity : zoom))
+        #expect(focused.contentView.layer.borderWidth > 0)
+        #expect(focused.layer.shadowOpacity > 0)
+        #expect(unfocused.transform == .identity)
+        #expect(unfocused.contentView.layer.borderWidth == 0)
+        #expect(unfocused.layer.shadowOpacity == 0)
+      }
+    }
+
     @Test(arguments: [false, true])
     func resizingFocusedCardUpdatesScaleAndPreservesStyle(reduced: Bool) {
       let cell = FocusedCell(frame: CGRect(x: 0, y: 0, width: 400, height: 240))
