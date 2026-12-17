@@ -135,17 +135,22 @@ final class MoreAppCardCell: UICollectionViewCell {
     }
 
     func applyFocus(_ focused: Bool, reduceMotion: Bool? = nil) {
+      updateFocusScale(focused, reduceMotion: reduceMotion)
+      layer.zPosition = focused ? 1 : 0
+      layer.shadowOpacity = focused ? 0.42 : 0
+      contentView.layer.borderWidth = focused ? 4 : 0
+      contentView.backgroundColor = focused ? Self.focusedBackgroundColor : Self.cardBackgroundColor
+    }
+
+    private func updateFocusScale(_ focused: Bool, reduceMotion: Bool? = nil) {
       let scale =
         focused
         ? MoreAppsCardMetrics.focusScale(
           width: bounds.width, spacing: spacing, edgeInset: edgeInset,
           reduceMotion: reduceMotion ?? UIAccessibility.isReduceMotionEnabled
         ) : 1
-      transform = CGAffineTransform(scaleX: scale, y: scale)
-      layer.zPosition = focused ? 1 : 0
-      layer.shadowOpacity = focused ? 0.42 : 0
-      contentView.layer.borderWidth = focused ? 4 : 0
-      contentView.backgroundColor = focused ? Self.focusedBackgroundColor : Self.cardBackgroundColor
+      let target = CGAffineTransform(scaleX: scale, y: scale)
+      if transform != target { transform = target }
     }
   #endif
 
@@ -262,7 +267,7 @@ final class MoreAppCardCell: UICollectionViewCell {
     updateLayout()
     super.layoutSubviews()
     #if os(tvOS)
-      if isFocused { applyFocus(true) }
+      if isFocused { updateFocusScale(true) }
       layer.shadowPath =
         UIBezierPath(
           roundedRect: bounds, cornerRadius: contentView.layer.cornerRadius

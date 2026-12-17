@@ -430,6 +430,8 @@ layout pass, so the row can reconnect to its new ancestors.
 An impression is emitted at most once per app in a data session, even when
 the same cell scrolls off screen and reappears. Calling `setApps` or successfully
 loading a provider begins a new impression session. A failed load preserves it.
+Host observation stops once all listed apps have recorded an impression and
+resumes when a new session or a higher item limit introduces unseen cards.
 
 The callback is purely local. MoreAppsKit includes no analytics SDK, persists no
 events to disk, collects no user data, and sends no analytics traffic. It retains
