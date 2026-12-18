@@ -34,12 +34,17 @@
       }
     }
 
-    @Test
-    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout() throws {
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout(style: UIUserInterfaceStyle) throws {
       let frame = CGRect(x: 0, y: 0, width: 400, height: 240)
+      // Detached views can report an unspecified style in a scene-less test host.
+      let window = UIWindow(frame: frame)
+      window.overrideUserInterfaceStyle = style
+      defer { window.subviews.forEach { $0.removeFromSuperview() } }
       let focused = FocusedCell(frame: frame)
       let unfocused = MoreAppCardCell(frame: frame)
       for cell in [focused, unfocused] {
+        window.addSubview(cell)
         cell.configure(
           with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
           imageLoader: UnusedLoader()
@@ -47,11 +52,23 @@
         cell.layoutIfNeeded()
       }
 
+      // Compare SDR backgrounds at 8-bit sRGB precision, ignoring conversion noise.
+      let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+      func background(of cell: MoreAppCardCell) throws -> [Int] {
+        let traits = cell.contentView.traitCollection
+        try #require(traits.userInterfaceStyle == style)
+        let color = try #require(cell.contentView.backgroundColor)
+        let resolved = color.resolvedColor(with: traits).cgColor
+        let rgb = try #require(resolved.converted(to: space, intent: .defaultIntent, options: nil))
+        let components = try #require(rgb.components)
+        return components.map { Int(($0 * 255).rounded()) }
+      }
+
       let zoom = focused.transform
       let border = focused.contentView.layer.borderWidth
       let shadow = focused.layer.shadowOpacity
-      let focusedBackground = try #require(focused.contentView.backgroundColor)
-      let unfocusedBackground = try #require(unfocused.contentView.backgroundColor)
+      let focusedBackground = try background(of: focused)
+      let unfocusedBackground = try background(of: unfocused)
       #expect(zoom.a > 1)
       #expect(border > 0)
       #expect(shadow > 0)
@@ -64,11 +81,11 @@
         #expect(focused.transform == (reduced ? .identity : zoom))
         #expect(focused.contentView.layer.borderWidth == border)
         #expect(focused.layer.shadowOpacity == shadow)
-        #expect(focused.contentView.backgroundColor == focusedBackground)
+        #expect(try background(of: focused) == focusedBackground)
         #expect(unfocused.transform == .identity)
         #expect(unfocused.contentView.layer.borderWidth == 0)
         #expect(unfocused.layer.shadowOpacity == 0)
-        #expect(unfocused.contentView.backgroundColor == unfocusedBackground)
+        #expect(try background(of: unfocused) == unfocusedBackground)
       }
     }
 
