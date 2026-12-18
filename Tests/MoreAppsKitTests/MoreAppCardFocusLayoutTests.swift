@@ -34,12 +34,13 @@
       }
     }
 
-    @Test
-    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout() throws {
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout(style: UIUserInterfaceStyle) throws {
       let frame = CGRect(x: 0, y: 0, width: 400, height: 240)
       let focused = FocusedCell(frame: frame)
       let unfocused = MoreAppCardCell(frame: frame)
       for cell in [focused, unfocused] {
+        cell.overrideUserInterfaceStyle = style
         cell.configure(
           with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
           imageLoader: UnusedLoader()
@@ -47,11 +48,18 @@
         cell.layoutIfNeeded()
       }
 
+      // Compare displayed colors, not the identities of dynamic color providers.
+      let traits = UITraitCollection(userInterfaceStyle: style)
+      func background(of cell: MoreAppCardCell) throws -> UIColor {
+        let color = try #require(cell.contentView.backgroundColor)
+        return color.resolvedColor(with: traits)
+      }
+
       let zoom = focused.transform
       let border = focused.contentView.layer.borderWidth
       let shadow = focused.layer.shadowOpacity
-      let focusedBackground = try #require(focused.contentView.backgroundColor)
-      let unfocusedBackground = try #require(unfocused.contentView.backgroundColor)
+      let focusedBackground = try background(of: focused)
+      let unfocusedBackground = try background(of: unfocused)
       #expect(zoom.a > 1)
       #expect(border > 0)
       #expect(shadow > 0)
@@ -64,11 +72,11 @@
         #expect(focused.transform == (reduced ? .identity : zoom))
         #expect(focused.contentView.layer.borderWidth == border)
         #expect(focused.layer.shadowOpacity == shadow)
-        #expect(focused.contentView.backgroundColor == focusedBackground)
+        #expect(try background(of: focused) == focusedBackground)
         #expect(unfocused.transform == .identity)
         #expect(unfocused.contentView.layer.borderWidth == 0)
         #expect(unfocused.layer.shadowOpacity == 0)
-        #expect(unfocused.contentView.backgroundColor == unfocusedBackground)
+        #expect(try background(of: unfocused) == unfocusedBackground)
       }
     }
 
