@@ -12,6 +12,8 @@
 
   @testable import MoreAppsKitCore
 
+  // The motion notification reaches every live cell, including the resize fixture.
+  @Suite(.serialized)
   @MainActor
   struct MoreAppCardFocusLayoutTests {
     // Keep the real configuration and layout paths independent of simulator settings.
@@ -33,7 +35,7 @@
     }
 
     @Test
-    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout() {
+    func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout() throws {
       let frame = CGRect(x: 0, y: 0, width: 400, height: 240)
       let focused = FocusedCell(frame: frame)
       let unfocused = MoreAppCardCell(frame: frame)
@@ -46,17 +48,27 @@
       }
 
       let zoom = focused.transform
+      let border = focused.contentView.layer.borderWidth
+      let shadow = focused.layer.shadowOpacity
+      let focusedBackground = try #require(focused.contentView.backgroundColor)
+      let unfocusedBackground = try #require(unfocused.contentView.backgroundColor)
       #expect(zoom.a > 1)
+      #expect(border > 0)
+      #expect(shadow > 0)
+      #expect(focusedBackground != unfocusedBackground)
+
       // Check synchronously: a layout pass could mask a missing observer.
       for reduced in [true, false] {
         focused.reduced = reduced
         NotificationCenter.default.post(name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         #expect(focused.transform == (reduced ? .identity : zoom))
-        #expect(focused.contentView.layer.borderWidth > 0)
-        #expect(focused.layer.shadowOpacity > 0)
+        #expect(focused.contentView.layer.borderWidth == border)
+        #expect(focused.layer.shadowOpacity == shadow)
+        #expect(focused.contentView.backgroundColor == focusedBackground)
         #expect(unfocused.transform == .identity)
         #expect(unfocused.contentView.layer.borderWidth == 0)
         #expect(unfocused.layer.shadowOpacity == 0)
+        #expect(unfocused.contentView.backgroundColor == unfocusedBackground)
       }
     }
 
