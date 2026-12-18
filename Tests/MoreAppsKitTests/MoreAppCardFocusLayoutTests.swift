@@ -37,10 +37,14 @@
     @Test(arguments: [UIUserInterfaceStyle.light, .dark])
     func motionNotificationsUpdateOnlyTheFocusedCardWithoutRelayout(style: UIUserInterfaceStyle) throws {
       let frame = CGRect(x: 0, y: 0, width: 400, height: 240)
+      // Detached views can report an unspecified style in a scene-less test host.
+      let window = UIWindow(frame: frame)
+      window.overrideUserInterfaceStyle = style
+      defer { window.subviews.forEach { $0.removeFromSuperview() } }
       let focused = FocusedCell(frame: frame)
       let unfocused = MoreAppCardCell(frame: frame)
       for cell in [focused, unfocused] {
-        cell.overrideUserInterfaceStyle = style
+        window.addSubview(cell)
         cell.configure(
           with: TestFixtures.app(platforms: [.tvOS]), configuration: .default,
           imageLoader: UnusedLoader()
@@ -48,11 +52,16 @@
         cell.layoutIfNeeded()
       }
 
-      // Compare displayed colors, not the identities of dynamic color providers.
-      let traits = UITraitCollection(userInterfaceStyle: style)
-      func background(of cell: MoreAppCardCell) throws -> UIColor {
+      // Compare SDR backgrounds at 8-bit sRGB precision, ignoring conversion noise.
+      let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+      func background(of cell: MoreAppCardCell) throws -> [Int] {
+        let traits = cell.contentView.traitCollection
+        try #require(traits.userInterfaceStyle == style)
         let color = try #require(cell.contentView.backgroundColor)
-        return color.resolvedColor(with: traits)
+        let resolved = color.resolvedColor(with: traits).cgColor
+        let rgb = try #require(resolved.converted(to: space, intent: .defaultIntent, options: nil))
+        let components = try #require(rgb.components)
+        return components.map { Int(($0 * 255).rounded()) }
       }
 
       let zoom = focused.transform
