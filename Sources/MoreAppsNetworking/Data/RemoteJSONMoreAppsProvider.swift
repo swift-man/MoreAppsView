@@ -30,7 +30,7 @@ private actor RemoteJSONMoreAppsRepository {
     self.maximumResponseByteCount = maximumResponseByteCount
   }
 
-  func fetchApps(cache: MoreAppsCatalogCache? = nil) async throws -> [MoreApp] {
+  func fetchApps(cache: MoreAppsCatalogCache? = nil) async throws -> ScreenCatalog {
     guard MoreAppsHTTPSPolicy.isSecure(url) else {
       throw RemoteJSONMoreAppsProviderError.insecureURL(url)
     }
@@ -44,7 +44,7 @@ private actor RemoteJSONMoreAppsRepository {
       let apps = try decode(data)
       if let revision { await cache?.finish(url, revision: revision, data: data) }
       try Task.checkCancellation()
-      return apps
+      return (apps, false)
     } catch {
       if let revision { await cache?.finish(url, revision: revision, data: nil) }
       try Task.checkCancellation()
@@ -53,7 +53,7 @@ private actor RemoteJSONMoreAppsRepository {
         let apps = try? decode(saved)
       else { throw error }
       try Task.checkCancellation()
-      return apps
+      return (apps, true)
     }
   }
 
@@ -341,14 +341,14 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
   /// - Throws: ``RemoteJSONMoreAppsProviderError`` when transport validation,
   ///   the one-megabyte response limit, HTTP loading, or decoding fails.
   public func fetchApps() async throws -> [MoreApp] {
-    try await repository.fetchApps()
+    try await repository.fetchApps().apps
   }
 
-  package func fetchScreenApps() async throws -> [MoreApp] {
+  package func screenCatalog() async throws -> ScreenCatalog {
     try await fetchScreenApps(cache: .shared)
   }
 
-  func fetchScreenApps(cache: MoreAppsCatalogCache) async throws -> [MoreApp] {
+  func fetchScreenApps(cache: MoreAppsCatalogCache) async throws -> ScreenCatalog {
     try await repository.fetchApps(cache: cache)
   }
 }

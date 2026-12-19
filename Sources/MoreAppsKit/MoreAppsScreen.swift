@@ -11,11 +11,15 @@ import MoreAppsNetworking
 import SwiftUI
 import UIKit
 
-private struct ScreenProvider: MoreAppsProviding {
+private struct ScreenProvider: ScreenCatalogProviding {
   let remote: RemoteJSONMoreAppsProvider
 
   func fetchApps() async throws -> [MoreApp] {
-    try await remote.fetchScreenApps()
+    try await screenCatalog().apps
+  }
+
+  func screenCatalog() async throws -> ScreenCatalog {
+    try await remote.screenCatalog()
   }
 }
 

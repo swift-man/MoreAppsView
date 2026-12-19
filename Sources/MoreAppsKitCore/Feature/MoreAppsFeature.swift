@@ -18,6 +18,7 @@ struct MoreAppsFeature: Reducer {
     var apps: [MoreApp] = []
     var isLoading = false
     var lastLoadFailed = false
+    var showingCache = false
     var maximumNumberOfItems: Int?
     var allowedCustomDeepLinkSchemes: Set<String>
     var selectionBehavior: MoreAppsSelectionBehavior
@@ -50,6 +51,7 @@ struct MoreAppsFeature: Reducer {
     case setSelectionBehavior(MoreAppsSelectionBehavior)
     case load(MoreAppsProviderClient)
     case loadSucceeded(id: Int, apps: [MoreApp])
+    case cacheRestored(id: Int, apps: [MoreApp])
     case loadFailed(id: Int, message: String)
     case itemBecameVisible(appID: MoreApp.ID)
     case focusChanged(appID: MoreApp.ID?)
@@ -101,6 +103,7 @@ struct MoreAppsFeature: Reducer {
     Reduce { state, action in
       switch action {
       case .setApps(let apps):
+        state.showingCache = false
         state.lastLoadFailed = false
         state.isLoading = false
         state.activeLoadID = nil
@@ -150,8 +153,12 @@ struct MoreAppsFeature: Reducer {
         state.activeLoadID = loadID
         return .run { send in
           do {
-            let apps = try await provider.fetchApps()
-            await send(.loadSucceeded(id: loadID, apps: apps))
+            let result = try await provider.catalog()
+            if result.restored {
+              await send(.cacheRestored(id: loadID, apps: result.apps))
+            } else {
+              await send(.loadSucceeded(id: loadID, apps: result.apps))
+            }
           } catch {
             // URLSession and third-party clients may surface cancellation as a
             // regular error (for example, URLError.cancelled). Do not turn a
@@ -167,8 +174,13 @@ struct MoreAppsFeature: Reducer {
         }
         .cancellable(id: CancelID.load, cancelInFlight: true)
 
-      case .loadSucceeded(let id, let apps):
+      case .loadSucceeded(let id, let apps), .cacheRestored(let id, let apps):
         guard state.activeLoadID == id else { return .none }
+        if case .cacheRestored = action {
+          state.showingCache = true
+        } else {
+          state.showingCache = false
+        }
         state.lastLoadFailed = false
         state.isLoading = false
         state.activeLoadID = nil

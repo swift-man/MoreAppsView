@@ -20,6 +20,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
   var tracksViewport: Bool { tracker != nil }
   private let configuration: MoreAppsConfiguration
   private var emphasizedID: String?
+  private var measured: (width: CGFloat, traits: UITraitCollection, size: CGSize)?
   var onFocus: ((String) -> Void)?
   var onDrag: (() -> Void)?
   var preferredID: String?
@@ -45,7 +46,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
           withReuseIdentifier: MoreAppCardCell.reuseIdentifier,
           for: path) as? MoreAppCardCell
       else { return nil }
-      cell.configure(with: app, configuration: configuration, imageLoader: loader)
+      cell.configure(with: app, configuration: configuration, imageLoader: loader, catalog: true)
       self?.decorate(cell, id: id)
       return cell
     }
@@ -78,10 +79,10 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
 
   func measure(width: CGFloat, traits: UITraitCollection) -> CGFloat {
     let inset = configuration.contentInsets
-    let size = MoreAppsCardMetrics(
-      traits: traits, availableWidth: width - inset.leading - inset.trailing,
-      showsSubtitle: configuration.showsSubtitle
-    ).size
+    if measured?.width != width || measured?.traits != traits {
+      measured = (width, traits, cardSize(width: width, traits: traits))
+    }
+    guard let size = measured?.size else { return 0 }
     let padding = MoreAppsCardMetrics.focusPadding(for: size.height)
     let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
     let edges = UIEdgeInsets(
@@ -90,6 +91,44 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
     if flow.itemSize != size { flow.itemSize = size }
     if flow.sectionInset != edges { flow.sectionInset = edges }
     return size.height + edges.top + edges.bottom
+  }
+
+  private func cardSize(width: CGFloat, traits: UITraitCollection) -> CGSize {
+    let inset = configuration.contentInsets
+    let available = max(1, width - inset.leading - inset.trailing)
+    #if os(iOS)
+      let peek = width - inset.leading - configuration.cardSpacing - 28
+      let limit: CGFloat = traits.horizontalSizeClass == .regular ? 380 : 340
+      let single = min(available, 480)
+      let card = appsInRow.count == 1 ? single : min(available, max(1, peek), limit)
+    #else
+      let card = min(available, MoreAppsCardMetrics.maximumWidth)
+    #endif
+    let stacked = MoreAppsCardMetrics.stacksContent(width: card, traits: traits)
+    let icon = MoreAppsCardMetrics.iconSize
+    let padding = 2 * MoreAppsCardMetrics.contentInset
+    let reserve = icon + MoreAppsCardMetrics.iconSpacing
+    let textWidth = max(1, card - padding - (stacked ? 0 : reserve))
+    let constraint = CGSize(width: textWidth, height: CGFloat.greatestFiniteMagnitude)
+    let label = UILabel()
+    func height(_ text: String, _ style: UIFont.TextStyle, lines: Int) -> CGFloat {
+      label.font = .preferredFont(forTextStyle: style, compatibleWith: traits)
+      label.numberOfLines = lines
+      label.lineBreakMode = lines == 0 ? .byWordWrapping : .byTruncatingTail
+      label.text = text
+      return ceil(label.sizeThatFits(constraint).height)
+    }
+    var tallest: CGFloat = 0
+    for app in appsInRow {
+      var text = height(app.name, .headline, lines: stacked ? 4 : 2)
+      if configuration.showsSubtitle, let subtitle = app.subtitle, !subtitle.isEmpty {
+        text += height(subtitle, .subheadline, lines: stacked ? 3 : 2) + MoreAppsCardMetrics.textSpacing
+      }
+      let caption = MoreAppCardCell.caption(for: app, configuration: configuration)
+      text += height(caption.action, .footnote, lines: 0) + MoreAppsCardMetrics.subtitleToActionSpacing
+      tallest = max(tallest, text)
+    }
+    return CGSize(width: card, height: padding + (stacked ? reserve + tallest : max(icon, tallest)))
   }
 
   func containsApp(_ id: String) -> Bool { source.indexPath(for: id) != nil }
@@ -109,7 +148,10 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
   private func decorate(_ cell: UICollectionViewCell, id: String) {
     #if os(iOS)
       cell.contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: traitCollection).cgColor
-      cell.contentView.layer.borderWidth = emphasizedID == id ? 3 : 0
+      cell.contentView.layer.borderWidth = emphasizedID == id ? 1.5 : 0
+      cell.contentView.backgroundColor =
+        emphasizedID == id
+        ? UIColor.systemBlue.withAlphaComponent(0.12) : .secondarySystemBackground
       if emphasizedID == id {
         cell.accessibilityTraits.insert(.selected)
       } else {

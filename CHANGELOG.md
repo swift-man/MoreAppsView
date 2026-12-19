@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Size full-screen cards to their content, expose the next card on small
+  screens, and distinguish loading, saved, empty and failed catalogs.
+
 ### Added
 
 - Add SwiftUI and UIKit full-screen catalogs with localized category rows,

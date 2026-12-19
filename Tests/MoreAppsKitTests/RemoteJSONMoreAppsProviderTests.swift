@@ -30,11 +30,14 @@ struct RemoteJSONMoreAppsProviderTests {
         url: provider.url, statusCode: 200, httpVersion: nil, headerFields: nil))
     RemoteJSONMockURLProtocol.handler = { _ in (response, Self.validJSON) }
     let initial = try await provider.fetchScreenApps(cache: cache)
-    #expect(initial.first?.id == "reaction-speed")
+    #expect(initial.apps.first?.id == "reaction-speed")
+    #expect(!initial.restored)
     RemoteJSONMockURLProtocol.handler = { _ in (response, Data("invalid".utf8)) }
-    #expect(try await provider.fetchScreenApps(cache: cache) == initial)
+    let restored = try await provider.fetchScreenApps(cache: cache)
+    #expect(restored.restored)
+    #expect(restored.apps == initial.apps)
     RemoteJSONMockURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
-    #expect(try await provider.fetchScreenApps(cache: cache) == initial)
+    #expect(try await provider.fetchScreenApps(cache: cache).apps == initial.apps)
     await #expect(throws: RemoteJSONMoreAppsProviderError.self) {
       try await provider.fetchApps()
     }

@@ -354,8 +354,17 @@ Screen URL initializers fetch on first attachment and atomically cache the
 last successfully decoded public response per URL in the app's Caches directory.
 On fetch or decoding failure they try that response, which can be stale or
 evicted by the OS. Do not use these initializers for private catalogs.
-Without usable data the screen offers retry; a valid empty result replaces
-old data. The standalone provider below does not add this disk fallback.
+The screen labels saved results and offers Refresh. Without usable data a
+failed request offers Try Again, while a successful empty result replaces
+old data without suggesting a network failure. Loading placeholders are
+static and announced as one accessibility element. The standalone provider
+below does not add this disk fallback.
+
+On compact iPhones the screen leaves room for the next card in multi-app
+rows. Single cards expand to fit up to 480 points. Each row uses the tallest
+measured caption and title combination, including Dynamic Type. Category
+names follow the package UI language. On Apple TV, a dark blue background
+remains visible when a focused app has no usable screenshot.
 
 ## Remote JSON
 

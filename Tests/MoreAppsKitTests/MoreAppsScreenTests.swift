@@ -17,6 +17,73 @@ import UIKit
 @Suite(.serialized)
 struct MoreAppsScreenTests {
   @Test
+  func emptyErrorAndCachedStatesOfferDifferentActions() {
+    let status = MoreAppsScreenStatus()
+    status.update(.loading)
+    #expect(status.retry.isHidden)
+    status.update(.empty)
+    #expect(status.retry.isHidden)
+    status.update(.error)
+    #expect(!status.retry.isHidden)
+    let retry = status.retry.currentTitle
+    status.update(.cached)
+    #expect(!status.retry.isHidden)
+    #expect(status.retry.currentTitle != retry)
+    status.update(.refreshing)
+    #expect(status.retry.isHidden)
+    status.update(.hidden)
+    #expect(status.isHidden)
+  }
+
+  @Test
+  func cacheNoticeClearsOnlyAfterFreshSuccess() async {
+    var state = MoreAppsFeature.State(maximumNumberOfItems: nil)
+    state.activeLoadID = 1
+    state.nextLoadID = 1
+    let store = TestStore(initialState: state) { MoreAppsFeature() }
+    await store.send(.cacheRestored(id: 1, apps: [])) {
+      $0.activeLoadID = nil
+      $0.dataSessionID = 1
+      $0.showingCache = true
+    }
+    await store.send(.load(.init { [] })) {
+      $0.isLoading = true
+      $0.activeLoadID = 2
+      $0.nextLoadID = 2
+    }
+    await store.receive({
+      if case .loadSucceeded = $0 { return true }
+      return false
+    }) {
+      $0.isLoading = false
+      $0.activeLoadID = nil
+      $0.dataSessionID = 2
+      $0.showingCache = false
+    }
+  }
+
+  #if os(iOS)
+    @Test
+    func compactRowsRevealNextCardAndFitActualText() throws {
+      let store = Store(initialState: MoreAppsFeature.State(maximumNumberOfItems: nil)) { MoreAppsFeature() }
+      func measure(_ apps: [MoreApp]) throws -> CGSize {
+        let row = MoreAppsShelf(
+          section: .init(title: nil, apps: apps), store: store,
+          configuration: .default, loader: NoNetwork())
+        _ = row.measure(width: 375, traits: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge))
+        return try #require(row.collectionViewLayout as? UICollectionViewFlowLayout).itemSize
+      }
+      let short = TestFixtures.app(id: "a")
+      let long = TestFixtures.app(id: "a longer name that wraps to another line")
+      let single = try measure([short])
+      let multiple = try measure([short, long])
+      #expect(single.width == 343)
+      #expect(375 - 16 - multiple.width - 12 == 28)
+      #expect(multiple.height > single.height)
+    }
+  #endif
+
+  @Test
   func failedRetryAfterEmptySuccessKeepsSessionButChangesStatus() async {
     var state = MoreAppsFeature.State(maximumNumberOfItems: nil)
     state.dataSessionID = 1

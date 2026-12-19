@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "more_apps_cached" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Showing saved apps." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "저장된 앱 목록을 표시합니다." } }
+      }
+    },
+    "more_apps_refresh" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "새로고침" } }
+      }
+    },
     "more_apps_other" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
@@ -16,19 +28,19 @@
     "more_apps_loading" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading apps…" } },
-        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱을 불러오는 중…" } }
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱을 불러오는 중입니다." } }
       }
     },
     "more_apps_empty" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No apps to show." } },
-        "ko" : { "stringUnit" : { "state" : "translated", "value" : "표시할 앱이 없습니다." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No other apps are available right now." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "현재 둘러볼 수 있는 다른 앱이 없습니다." } }
       }
     },
     "more_apps_error" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t load apps." } },
-        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱을 불러오지 못했습니다." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t load apps. Check your connection and try again." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱 목록을 불러오지 못했습니다. 연결을 확인해 주세요." } }
       }
     },
     "more_apps_app_only_hint" : {

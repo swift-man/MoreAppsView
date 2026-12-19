@@ -36,7 +36,7 @@ struct MoreAppsSection {
   let apps: [MoreApp]
 
   // Input has already passed the reducer's eligibility, ordering and deduplication rules.
-  static func grouped(_ apps: [MoreApp], preferences: [String] = Locale.preferredLanguages) -> [Self] {
+  static func grouped(_ apps: [MoreApp], preferences: [String] = Bundle.module.preferredLocalizations) -> [Self] {
     let groups = Dictionary(grouping: apps, by: \.category)
     let categories = groups.keys.compactMap { $0 }.sorted {
       ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id)

@@ -20,6 +20,9 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
   // Keep title backdrop constraints off the scroll view's content layout guide.
   private let content = UIView()
   private let background: MoreAppsFocusedBackgroundView
+  #if os(tvOS)
+    private let fallback = CAGradientLayer()
+  #endif
   private let status = MoreAppsScreenStatus()
   private let heading = MoreAppsTitleLabel()
   private var shelves: [MoreAppsShelf] = []
@@ -66,7 +69,15 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
     presenter.presentingView = self
     #if os(tvOS)
       backgroundColor = .black
+      fallback.colors = [
+        UIColor(red: 0.035, green: 0.06, blue: 0.11, alpha: 1).cgColor,
+        UIColor(red: 0.12, green: 0.19, blue: 0.30, alpha: 1).cgColor,
+      ]
+      fallback.startPoint = CGPoint(x: 0, y: 0.7)
+      fallback.endPoint = CGPoint(x: 1, y: 0)
+      layer.insertSublayer(fallback, at: 0)
       addSubview(background)
+      background.imageRequestDidFinish = { [weak self] in self?.updateTitleContrast() }
     #else
       backgroundColor = .systemBackground
     #endif
@@ -131,8 +142,19 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
       session = store.dataSessionID
       buildRows(MoreAppsSection.grouped(store.apps))
     }
-    status.update(loading: loading || !started, empty: !store.lastLoadFailed)
-    status.isHidden = !shelves.isEmpty
+    let cached = store.showingCache
+    let mode: MoreAppsScreenStatus.Mode
+    if cached {
+      mode = loading ? .refreshing : .cached
+    } else if !shelves.isEmpty {
+      mode = .hidden
+    } else if loading || !started {
+      mode = .loading
+    } else {
+      mode = store.lastLoadFailed ? .error : .empty
+    }
+    status.update(mode)
+    if previouslyHidden != shelves.isEmpty || retryHidden != status.retry.isHidden { setNeedsLayout() }
     viewport.isHidden = shelves.isEmpty
     #if os(tvOS)
       if !loading && (previouslyHidden != viewport.isHidden || retryHidden != status.retry.isHidden) {
@@ -142,16 +164,32 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
       background.display(
         appID: store.focusedAppID, imageURL: store.focusedBackgroundImageURL,
         requestRevision: session)
+      updateTitleContrast()
     #endif
   }
 
+  #if os(tvOS)
+    private func updateTitleContrast() {
+      let artwork = background.displayedImage != nil
+      guard heading.showsBackdrop != artwork else { return }
+      for label in [heading] + labels {
+        label.showsBackdrop = artwork
+        label.textColor = .white
+      }
+    }
+  #endif
+
   private func addHeading(_ label: MoreAppsTitleLabel, style: UIFont.TextStyle) {
-    label.font = .preferredFont(forTextStyle: style)
+    let weight: UIFont.Weight = label === heading ? .bold : .semibold
+    let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style)
+      .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]])
+    label.font = UIFont(descriptor: descriptor, size: 0)
     label.numberOfLines = 2
     label.adjustsFontForContentSizeCategory = true
     label.accessibilityTraits.insert(.header)
     #if os(tvOS)
-      label.showsBackdrop = true
+      label.showsBackdrop = background.displayedImage != nil
+      label.textColor = .white
     #endif
     content.addSubview(label)
   }
@@ -193,7 +231,7 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
 
   /// Prefers the last focused row when returning from another app.
   public override var preferredFocusEnvironments: [any UIFocusEnvironment] {
-    if !status.isHidden && !status.retry.isHidden { return [status.retry] }
+    if shelves.isEmpty && !status.isHidden && !status.retry.isHidden { return [status.retry] }
     if let preferred = activeShelf ?? shelves.first { return [preferred] }
     return super.preferredFocusEnvironments
   }
@@ -201,12 +239,20 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
   /// Measures each category using the same card metrics as the embedded banner.
   public override func layoutSubviews() {
     super.layoutSubviews()
+    #if os(tvOS)
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      fallback.frame = bounds
+      CATransaction.commit()
+    #endif
     background.frame = bounds
     let safe = safeAreaLayoutGuide.layoutFrame
-    status.frame = safe
-    viewport.frame = safe
     let width = safe.width
     guard width > 0, safe.height > 0 else { return }
+    let notice = !status.isHidden && !shelves.isEmpty
+    let topInset = notice ? min(safe.height * 0.5, status.noticeHeight(width: width)) : 0
+    status.frame = notice ? safe.divided(atDistance: topInset, from: .minYEdge).slice : safe
+    viewport.frame = safe.divided(atDistance: topInset, from: .minYEdge).remainder
     var y: CGFloat = 16
     func place(_ label: UILabel) {
       guard !label.isHidden else { return }
@@ -215,7 +261,11 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
       let size = label.sizeThatFits(CGSize(width: available, height: .greatestFiniteMagnitude))
       let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? width - inset.leading - size.width : inset.leading
       label.frame = CGRect(x: x, y: y, width: size.width, height: ceil(size.height))
-      y = label.frame.maxY + 12
+      #if os(tvOS)
+        y = label.frame.maxY + (label === heading ? 36 : 4)
+      #else
+        y = label.frame.maxY + (label === heading ? 24 : 4)
+      #endif
     }
     place(heading)
     for (index, shelf) in shelves.enumerated() {
