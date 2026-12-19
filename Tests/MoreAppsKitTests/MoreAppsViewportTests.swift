@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsKit
 import Testing
 import UIKit
@@ -493,3 +494,4 @@ struct MoreAppsViewportTests {
     #expect(host.hitTest(CGPoint(x: 50, y: 90), with: nil) === sibling)
   }
 }
+#endif

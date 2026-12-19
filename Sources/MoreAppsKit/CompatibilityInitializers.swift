@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsKitCore
 import MoreAppsNetworking
 import UIKit
@@ -94,3 +95,4 @@ public extension MoreAppsSwiftUIView {
     )
   }
 }
+#endif

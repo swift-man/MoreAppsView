@@ -6,9 +6,9 @@
 ## 프로젝트 경계
 
 - 패키지/라이브러리 product 이름은 `MoreAppsKit`, 핵심 UI는 `MoreAppsView`로 유지한다.
-- Swift 5.9 이상, iOS 26.0 이상과 tvOS 26.0 이상만 지원한다. macOS, watchOS,
-  visionOS 지원을 암시적으로 추가하지 않는다.
-- UI는 UIKit `UICollectionView`와 `UICollectionViewDiffableDataSource`를 사용하고
+- iOS, tvOS, macOS의 최소 버전은 모두 26.0이다. watchOS, visionOS는 지원하지 않는다.
+- iOS·tvOS는 UIKit `UICollectionView`와 `UICollectionViewDiffableDataSource`, macOS는
+  SwiftUI와 AppKit을 사용한다. 카탈로그, 필터, TCA, 전송 및 캐시 로직은 공유하고
   ViewController 또는 호스트 앱 전역 상태에 의존하지 않는다.
 - 상태 변경과 비동기 효과는 The Composable Architecture reducer를 단일 진입점으로
   삼는다. 교체 가능한 시스템 의존성은 `swift-dependencies`로 주입한다.
@@ -107,9 +107,9 @@
 
 - 모델/필터/Provider/deep link fallback/reducer 이벤트를 Swift Testing의 `@Test`와
   `#expect`로 검증한다. 새 XCTestCase를 추가하지 않는다.
-- iOS와 tvOS 각각에 대해 `xcodebuild`로 라이브러리 빌드를 확인하고, 가능한
+- macOS는 `swift test`, iOS와 tvOS 각각에 대해 `xcodebuild`로 라이브러리 빌드를 확인하고, 가능한
   시뮬레이터 destination에서 테스트를 실행한다.
-- 작업 완료 전에 `README.md`, 샘플 JSON, iOS/tvOS 사용 예제와 public API 문서가
+- 작업 완료 전에 `README.md`, 샘플 JSON, iOS/tvOS/macOS 사용 예제와 public API 문서가
   실제 구현과 일치하는지 확인한다.
 - PR 제목에 `Codex`/`codex`를 쓰지 않고 `feat:`, `fix:`, `docs:` 등 변경 유형에
   맞는 접두사를 사용한다. Draft PR은 만들지 않는다.

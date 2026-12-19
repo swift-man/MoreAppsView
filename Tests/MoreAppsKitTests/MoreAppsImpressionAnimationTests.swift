@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsKit
 import Testing
 import UIKit
@@ -464,3 +465,4 @@ struct MoreAppsImpressionAnimationTests {
 
   private let pulseDuration: CFTimeInterval = 0.5
 }
+#endif

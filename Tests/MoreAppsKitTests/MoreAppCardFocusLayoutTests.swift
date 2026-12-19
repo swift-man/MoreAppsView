@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 #if os(tvOS)
   import Testing
   import UIKit
@@ -136,4 +137,5 @@
       }
     }
   }
+#endif
 #endif

@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import ComposableArchitecture
 import UIKit
 
@@ -147,16 +148,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
 
   private func decorate(_ cell: UICollectionViewCell, id: String) {
     #if os(iOS)
-      cell.contentView.layer.borderColor = UIColor.systemBlue.resolvedColor(with: traitCollection).cgColor
-      cell.contentView.layer.borderWidth = emphasizedID == id ? 1.5 : 0
-      cell.contentView.backgroundColor =
-        emphasizedID == id
-        ? UIColor.systemBlue.withAlphaComponent(0.12) : .secondarySystemBackground
-      if emphasizedID == id {
-        cell.accessibilityTraits.insert(.selected)
-      } else {
-        cell.accessibilityTraits.remove(.selected)
-      }
+      applyAccent(to: cell, selected: emphasizedID == id)
     #endif
   }
 
@@ -184,22 +176,8 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
   }
 
   #if os(tvOS)
-    func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
-      preferredID.flatMap { source.indexPath(for: $0) }
-    }
-
-    func collectionView(
-      _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
-      with coordinator: UIFocusAnimationCoordinator
-    ) {
-      guard let path = context.nextFocusedIndexPath, let id = source.itemIdentifier(for: path) else { return }
-      preferredID = id
-      onFocus?(id)
-      if let frame = layoutAttributesForItem(at: path)?.frame {
-        scrollRectToVisible(
-          frame.insetBy(dx: -min(flow.sectionInset.left, flow.sectionInset.right), dy: 0),
-          animated: !UIAccessibility.isReduceMotionEnabled)
-      }
-    }
+    func pathForApp(_ id: String) -> IndexPath? { source.indexPath(for: id) }
+    func appID(at path: IndexPath) -> String? { source.itemIdentifier(for: path) }
   #endif
 }
+#endif

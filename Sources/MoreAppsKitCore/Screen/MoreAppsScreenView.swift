@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import ComposableArchitecture
 import UIKit
 
@@ -335,3 +336,4 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
     shelves.forEach { $0.clearEmphasis() }
   }
 }
+#endif

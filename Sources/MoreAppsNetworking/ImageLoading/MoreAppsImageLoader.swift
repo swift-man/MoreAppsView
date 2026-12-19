@@ -10,7 +10,9 @@ import Alamofire
 import Foundation
 import ImageIO
 import MoreAppsKitCore
-import UIKit
+#if canImport(UIKit)
+  import UIKit
+#endif
 
 private let moreAppsDefaultMaximumDecodedPixelSize = 512
 private let moreAppsImageCacheCostLimit = 32 * 1_024 * 1_024
@@ -22,7 +24,7 @@ func moreAppsClampedDecodedPixelSize(_ pixelSize: Int) -> Int {
 }
 
 private actor MoreAppsImageDecoder {
-  func image(from data: Data, maximumPixelSize: Int) -> UIImage? {
+  func image(from data: Data, maximumPixelSize: Int) -> MoreAppsImage? {
     guard !Task.isCancelled else { return nil }
     return MoreAppsImageLoader.downsampledImage(
       from: data,
@@ -42,7 +44,7 @@ public enum MoreAppsImageLoadingError: Error, Equatable, LocalizedError, Sendabl
   /// The response did not advertise an image MIME type.
   case invalidMIMEType(String?)
 
-  /// UIKit could not decode the returned bytes as an image.
+  /// ImageIO could not decode the returned bytes as an image.
   case decodingFailed
 
   /// A human-readable diagnostic description.
@@ -431,15 +433,15 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
     let id: UInt
     let generation: UInt
     let task: Task<Void, Never>
-    var waiters: [UInt: CheckedContinuation<UIImage, any Error>]
+    var waiters: [UInt: CheckedContinuation<MoreAppsImage, any Error>]
   }
 
   /// The shared image loader used by MoreAppsKit views.
   public static let shared = MoreAppsImageLoader()
 
   private let repository: MoreAppsImageRepository
-  private let imageCache = NSCache<NSString, UIImage>()
-  private let imageDecoder: @Sendable (Data, Int) async -> UIImage?
+  private let imageCache = NSCache<NSString, MoreAppsImage>()
+  private let imageDecoder: @Sendable (Data, Int) async -> MoreAppsImage?
   private var inFlightImages: [ImageRequestKey: InFlightImageRequest] = [:]
   private var cacheGeneration: UInt = 0
   private var nextImageRequestID: UInt = 0
@@ -468,7 +470,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
     sessionConfiguration: URLSessionConfiguration,
     maximumResponseByteCount: Int = moreAppsMaximumResponseByteCount,
     onDataWaiterAdded: @escaping @Sendable (URL, Int) -> Void = { _, _ in },
-    sizedImageDecoder: @escaping @Sendable (Data, Int) async -> UIImage?
+    sizedImageDecoder: @escaping @Sendable (Data, Int) async -> MoreAppsImage?
   ) {
     self.init(
       repository: MoreAppsImageRepository(
@@ -483,7 +485,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
   convenience init(
     sessionConfiguration: URLSessionConfiguration,
     maximumResponseByteCount: Int = moreAppsMaximumResponseByteCount,
-    imageDecoder: @escaping @Sendable (Data) async -> UIImage?
+    imageDecoder: @escaping @Sendable (Data) async -> MoreAppsImage?
   ) {
     self.init(
       repository: MoreAppsImageRepository(
@@ -498,7 +500,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
 
   private init(
     repository: MoreAppsImageRepository,
-    imageDecoder: @escaping @Sendable (Data, Int) async -> UIImage?
+    imageDecoder: @escaping @Sendable (Data, Int) async -> MoreAppsImage?
   ) {
     self.repository = repository
     self.imageDecoder = imageDecoder
@@ -508,9 +510,9 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
   /// Returns a cached or downloaded image for a URL.
   ///
   /// - Parameter url: The remote artwork URL.
-  /// - Returns: A decoded UIKit image.
+  /// - Returns: A decoded platform image.
   /// - Throws: ``MoreAppsImageLoadingError`` or `CancellationError`.
-  public func image(for url: URL) async throws -> UIImage {
+  public func image(for url: URL) async throws -> MoreAppsImage {
     try await image(
       for: url,
       maximumPixelSize: moreAppsDefaultMaximumDecodedPixelSize
@@ -528,12 +530,12 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
   ///   - url: The remote image URL.
   ///   - maximumPixelSize: The requested maximum decoded width or height in
   ///     pixels. Values are clamped to `1...4096` to bound bitmap memory use.
-  /// - Returns: A decoded UIKit image.
+  /// - Returns: A decoded platform image.
   /// - Throws: ``MoreAppsImageLoadingError`` or `CancellationError`.
   public func image(
     for url: URL,
     maximumPixelSize: Int
-  ) async throws -> UIImage {
+  ) async throws -> MoreAppsImage {
     let key = ImageRequestKey(
       url: url,
       maximumPixelSize: moreAppsClampedDecodedPixelSize(maximumPixelSize)
@@ -550,7 +552,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
       nextImageRequestID &+= 1
       requestID = nextImageRequestID
       let task = Task { [weak self, repository, imageDecoder] in
-        let result: Result<UIImage, any Error>
+        let result: Result<MoreAppsImage, any Error>
         do {
           let data = try await repository.data(for: url)
           try Task.checkCancellation()
@@ -623,7 +625,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
   }
 
   private func addImageWaiter(
-    _ continuation: CheckedContinuation<UIImage, any Error>,
+    _ continuation: CheckedContinuation<MoreAppsImage, any Error>,
     for key: ImageRequestKey,
     requestID: UInt,
     waiterID: UInt
@@ -665,7 +667,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
     for key: ImageRequestKey,
     id: UInt,
     generation: UInt,
-    with result: Result<UIImage, any Error>
+    with result: Result<MoreAppsImage, any Error>
   ) {
     guard let request = inFlightImages[key], request.id == id else { return }
     inFlightImages[key] = nil
@@ -695,7 +697,7 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
   fileprivate nonisolated static func downsampledImage(
     from data: Data,
     maximumPixelSize: Int
-  ) -> UIImage? {
+  ) -> MoreAppsImage? {
     guard
       let source = CGImageSourceCreateWithData(
         data as CFData,
@@ -721,11 +723,19 @@ public final class MoreAppsImageLoader: MoreAppsImageLoading {
       return nil
     }
 
-    return UIImage(cgImage: image, scale: 1, orientation: .up)
+    #if os(macOS)
+      return image
+    #else
+      return UIImage(cgImage: image, scale: 1, orientation: .up)
+    #endif
   }
 
-  private nonisolated static func decodedCost(of image: UIImage) -> Int {
-    guard let cgImage = image.cgImage else { return 0 }
+  private nonisolated static func decodedCost(of image: MoreAppsImage) -> Int {
+    #if os(macOS)
+      let cgImage = image
+    #else
+      guard let cgImage = image.cgImage else { return 0 }
+    #endif
     return decodedCost(
       bytesPerRow: cgImage.bytesPerRow,
       height: cgImage.height

@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsNetworking
 import Testing
 import UIKit
@@ -658,3 +659,4 @@ private final class CellImageMockURLProtocol: URLProtocol {
     Self.onStopLoading?()
   }
 }
+#endif

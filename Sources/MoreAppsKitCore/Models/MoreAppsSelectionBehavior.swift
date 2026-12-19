@@ -16,7 +16,7 @@ public enum MoreAppsSelectionBehavior: Equatable, Sendable {
   /// Uses the system App Store presentation when the platform supports it.
   ///
   /// On iOS, MoreAppsKit tries the app's deep link first and then presents an
-  /// App Store overlay. tvOS does not provide an equivalent presentation, so
+  /// App Store overlay. On tvOS and macOS there is no overlay, so
   /// selection immediately tries the installed app before falling back to its
   /// App Store URL, matching ``directOpen``.
   case platformPresentation

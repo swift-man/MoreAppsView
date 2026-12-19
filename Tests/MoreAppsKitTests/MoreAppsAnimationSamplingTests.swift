@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import Testing
 import UIKit
 
@@ -172,3 +173,4 @@ struct MoreAppsAnimationSamplingTests {
     #expect(!sampler.needsRecheck(registered, on: layer, now: 100.75))
   }
 }
+#endif

@@ -9,9 +9,8 @@
 import MoreAppsKitCore
 import MoreAppsNetworking
 import SwiftUI
-import UIKit
 
-private struct ScreenProvider: ScreenCatalogProviding {
+struct ScreenProvider: ScreenCatalogProviding {
   let remote: RemoteJSONMoreAppsProvider
 
   func fetchApps() async throws -> [MoreApp] {
@@ -22,6 +21,9 @@ private struct ScreenProvider: ScreenCatalogProviding {
     try await remote.screenCatalog()
   }
 }
+
+#if canImport(UIKit)
+import UIKit
 
 @MainActor
 public extension MoreAppsScreenView {
@@ -80,3 +82,4 @@ public struct MoreAppsScreen: View {
     }
   }
 }
+#endif
