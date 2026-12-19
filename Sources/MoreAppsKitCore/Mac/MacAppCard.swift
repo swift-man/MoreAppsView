@@ -20,24 +20,20 @@
     @State private var visible = false
     @State private var intersects = false
     @State private var visibleSession: Int?
-    private struct Request: Equatable {
+    private struct Request: Hashable {
       let url: URL?
       let loader: ObjectIdentifier
     }
-    @State private var artwork: CGImage?
     @State private var hovered = false
 
     var body: some View {
       Button(action: select) {
         HStack(spacing: 12) {
-          Group {
-            if let artwork {
-              Image(decorative: artwork, scale: 2).resizable().scaledToFill()
-            } else {
-              Image(systemName: configuration.placeholderSystemImageName)
-                .font(.largeTitle).foregroundStyle(.secondary)
-            }
-          }
+          MacAppIcon(
+            app: app, symbol: configuration.placeholderSystemImageName,
+            loader: loader, visible: visible && intersects
+          )
+          .id(Request(url: app.iconURL, loader: ObjectIdentifier(loader)))
           .frame(width: 56, height: 56)
           .clipShape(RoundedRectangle(cornerRadius: 12))
           .accessibilityHidden(true)
@@ -71,11 +67,37 @@
       .onChange(of: intersects ? visibleSession : nil, initial: true) { _, id in
         if id == sessionID { impress() }
       }
-      .task(id: Request(url: visible && intersects ? app.iconURL : nil, loader: ObjectIdentifier(loader))) {
-        artwork = nil
-        guard visible, intersects, let url = app.iconURL else { return }
+    }
+  }
+
+  @MainActor
+  private struct MacAppIcon: View {
+    let app: MoreApp
+    let symbol: String
+    let loader: any MoreAppsImageLoading
+    let visible: Bool
+    @State private var artwork: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+      Group {
+        if let artwork {
+          Image(decorative: artwork, scale: 2).resizable().scaledToFill()
+        } else if app.iconURL == nil || failed,
+          let initial = app.name.first(where: { !$0.isWhitespace })
+            .flatMap({ String($0).localizedUppercase.first })
+        {
+          Text(String(initial)).font(.largeTitle).foregroundStyle(.secondary)
+        } else {
+          Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
+        }
+      }
+      .task(id: visible) {
+        guard visible, artwork == nil, let url = app.iconURL else { return }
         let image = try? await loader.image(for: url, maximumPixelSize: 168)
-        if !Task.isCancelled { artwork = image }
+        guard !Task.isCancelled else { return }
+        artwork = image
+        failed = image == nil
       }
     }
   }

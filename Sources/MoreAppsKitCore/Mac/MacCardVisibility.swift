@@ -25,7 +25,7 @@
 
     static func dismantleNSView(_ view: Probe, coordinator: ()) {
       view.report = nil
-      NotificationCenter.default.removeObserver(view)
+      view.stopObserving()
     }
 
     final class Probe: NSView {
@@ -34,18 +34,44 @@
       private var scheduled = false
       private var lastSession: Int?
       private var lastVisible = false
+      private var observations: [NSKeyValueObservation] = []
+
+      func stopObserving() {
+        NotificationCenter.default.removeObserver(self)
+        observations.removeAll()
+      }
+
+      private func observeAlpha<T: NSObject>(_ object: T, _ key: KeyPath<T, CGFloat>) {
+        observations.append(
+          object.observe(key, options: [.old, .new]) { [weak self] _, change in
+            guard (change.oldValue == 0) != (change.newValue == 0) else { return }
+            Task { @MainActor [weak self] in self?.schedule() }
+          })
+      }
+
+      private var hasVisibleAlpha: Bool {
+        guard let window, window.alphaValue > 0 else { return false }
+        var ancestor: NSView? = self
+        while let view = ancestor {
+          guard view.alphaValue > 0 else { return false }
+          ancestor = view.superview
+        }
+        return true
+      }
 
       override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         let center = NotificationCenter.default
-        center.removeObserver(self)
+        stopObserving()
         if let window {
+          observeAlpha(window, \.alphaValue)
           center.addObserver(
             self, selector: #selector(schedule), name: NSWindow.didChangeOcclusionStateNotification, object: window)
-          var ancestor = superview
+          var ancestor: NSView? = self
           while let view = ancestor {
+            observeAlpha(view, \.alphaValue)
             if let clip = view as? NSClipView {
               center.addObserver(
                 self, selector: #selector(schedule), name: NSView.boundsDidChangeNotification, object: clip)
@@ -69,7 +95,7 @@
           scheduled = false
           let visible =
             window?.isVisible == true && window?.occlusionState.contains(.visible) == true
-            && !isHiddenOrHasHiddenAncestor && bounds.intersects(visibleRect)
+            && !isHiddenOrHasHiddenAncestor && bounds.intersects(visibleRect) && hasVisibleAlpha
           guard lastSession != session || lastVisible != visible else { return }
           lastSession = session
           lastVisible = visible

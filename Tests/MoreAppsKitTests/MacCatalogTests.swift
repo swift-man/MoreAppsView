@@ -94,6 +94,30 @@
       #expect(events == Array(repeating: .impression(appID: "desktop"), count: 2))
     }
 
+    @Test
+    func transparentHostSuppressesVisibilityUntilRevealed() async throws {
+      _ = NSApplication.shared
+      let frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+      let window = TestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      let host = NSView(frame: frame)
+      let probe = MacCardVisibility.Probe(frame: frame)
+      var reports: [Bool] = []
+      probe.report = { reports.append($0) }
+      host.alphaValue = 0
+      host.addSubview(probe)
+      window.contentView = host
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      window.covered = false
+      try await wait(host) { !reports.isEmpty }
+      try #require(reports == [false])
+      host.alphaValue = 1
+      try await wait(host) { reports.last == true }
+      host.alphaValue = 0
+      try await wait(host) { reports.last == false }
+      #expect(reports == [false, true, false])
+    }
+
     private final class Loader: MoreAppsImageLoading {
       var requests = [URL]()
       func image(for url: URL) async throws -> CGImage {
