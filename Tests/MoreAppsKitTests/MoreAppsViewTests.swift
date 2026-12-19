@@ -568,6 +568,10 @@ struct MoreAppsViewTests {
 
     view?.removeFromSuperview()
     view = nil
+    // Drain UIKit's pending layout transaction while the callback can still
+    // requeue events. A delivery loop retaining the row would keep it alive.
+    CATransaction.flush()
+    for _ in 0..<10 where weakView != nil { await Task.yield() }
     let releasedWhenExternallyUnreferenced = weakView == nil
     shouldRequeue = false
 

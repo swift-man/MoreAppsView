@@ -155,7 +155,8 @@ struct MoreAppsViewportTests {
     #expect(MoreAppsVisibility.allowsImpressions(in: nil))
     #expect(MoreAppsVisibility.allowsImpressions(in: .foregroundActive))
     #expect(!MoreAppsVisibility.allowsImpressions(in: .foregroundInactive))
-    #expect(!MoreAppsVisibility.allowsImpressions(in: .background))
+    let background = UIScene.ActivationState.background
+    #expect(!MoreAppsVisibility.allowsImpressions(in: background))
     #expect(!MoreAppsVisibility.allowsImpressions(in: .unattached))
   }
 

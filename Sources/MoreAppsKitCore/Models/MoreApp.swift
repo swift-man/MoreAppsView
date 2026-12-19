@@ -31,6 +31,14 @@ public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   /// The ascending display priority.
   public let sortOrder: Int
 
+  /// Optional grouping information for the full-screen catalog.
+  package var category: MoreAppsCategory?
+
+  // Grouping belongs to the versioned catalog, not the legacy app wire format.
+  private enum CodingKeys: String, CodingKey {
+    case id, bundleIdentifier, name, subtitle, iconURL, destinations, sortOrder
+  }
+
   /// Creates app promotion metadata.
   ///
   /// - Parameters:

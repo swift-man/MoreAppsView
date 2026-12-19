@@ -30,19 +30,36 @@ private actor RemoteJSONMoreAppsRepository {
     self.maximumResponseByteCount = maximumResponseByteCount
   }
 
-  func fetchApps() async throws -> [MoreApp] {
+  func fetchApps(cache: MoreAppsCatalogCache? = nil) async throws -> [MoreApp] {
     guard MoreAppsHTTPSPolicy.isSecure(url) else {
       throw RemoteJSONMoreAppsProviderError.insecureURL(url)
     }
 
-    let data = try await Self.downloadData(
-      from: url,
-      using: session,
-      maximumResponseByteCount: maximumResponseByteCount
-    )
-
+    try Task.checkCancellation()
+    let revision = await cache?.begin(url)
     do {
-      return try decoder.decode([MoreApp].self, from: data)
+      let data = try await Self.downloadData(
+        from: url, using: session, maximumResponseByteCount: maximumResponseByteCount
+      )
+      let apps = try decode(data)
+      if let revision { await cache?.finish(url, revision: revision, data: data) }
+      try Task.checkCancellation()
+      return apps
+    } catch {
+      if let revision { await cache?.finish(url, revision: revision, data: nil) }
+      try Task.checkCancellation()
+      guard !(error is CancellationError),
+        let saved = await cache?.read(url, limit: maximumResponseByteCount),
+        let apps = try? decode(saved)
+      else { throw error }
+      try Task.checkCancellation()
+      return apps
+    }
+  }
+
+  private func decode(_ data: Data) throws -> [MoreApp] {
+    do {
+      return try decoder.decode(MoreAppsCatalog.self, from: data).apps
     } catch {
       throw RemoteJSONMoreAppsProviderError.decoding(
         message: String(describing: error)
@@ -270,7 +287,7 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
   /// Creates a remote JSON provider.
   ///
   /// - Parameters:
-  ///   - url: The HTTPS endpoint containing a JSON array of ``MoreApp`` values.
+  ///   - url: An HTTPS endpoint containing an app array or version 1 catalog.
   ///   - sessionConfiguration: The URL session configuration used by Alamofire.
   ///   - decoder: The decoder used for the response body.
   public init(
@@ -325,5 +342,13 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
   ///   the one-megabyte response limit, HTTP loading, or decoding fails.
   public func fetchApps() async throws -> [MoreApp] {
     try await repository.fetchApps()
+  }
+
+  package func fetchScreenApps() async throws -> [MoreApp] {
+    try await fetchScreenApps(cache: .shared)
+  }
+
+  func fetchScreenApps(cache: MoreAppsCatalogCache) async throws -> [MoreApp] {
+    try await repository.fetchApps(cache: cache)
   }
 }

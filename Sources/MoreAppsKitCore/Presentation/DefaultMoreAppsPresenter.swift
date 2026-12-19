@@ -19,6 +19,11 @@ import UIKit
 @MainActor
 public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
   private weak var presentingViewController: UIViewController?
+  weak var presentingView: UIView?
+
+  override init() {
+    super.init()
+  }
   private var pendingPresentationID: UUID?
   private var pendingContinuation:
     CheckedContinuation<
@@ -89,9 +94,8 @@ public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
       }
 
       guard
-        let host = presentingViewController,
-        host.presentedViewController == nil,
-        let scene = host.viewIfLoaded?.window?.windowScene,
+        presentingViewController?.presentedViewController == nil,
+        let scene = presentingView?.window?.windowScene ?? presentingViewController?.viewIfLoaded?.window?.windowScene,
         scene.activationState == .foregroundActive
       else {
         return .failed

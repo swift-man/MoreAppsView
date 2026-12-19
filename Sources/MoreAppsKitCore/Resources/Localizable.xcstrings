@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "more_apps_other" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "기타" } }
+      }
+    },
+    "more_apps_retry" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Try Again" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "다시 시도" } }
+      }
+    },
+    "more_apps_loading" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loading apps…" } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱을 불러오는 중…" } }
+      }
+    },
+    "more_apps_empty" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No apps to show." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "표시할 앱이 없습니다." } }
+      }
+    },
+    "more_apps_error" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn’t load apps." } },
+        "ko" : { "stringUnit" : { "state" : "translated", "value" : "앱을 불러오지 못했습니다." } }
+      }
+    },
     "more_apps_app_only_hint" : {
       "localizations" : {
         "en" : {

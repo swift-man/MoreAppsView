@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add SwiftUI and UIKit full-screen catalogs with localized category rows,
+  initial app targeting, tvOS focus artwork, and offline fallback for public
+  HTTPS catalogs. The existing banner and array format remain supported.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

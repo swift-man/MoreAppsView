@@ -84,7 +84,7 @@ struct MoreAppsSwiftUISizingTests {
 
   @Test
   func filteredCatalogCollapsesAndRestoresAtSameWidth() {
-    let other: MoreAppsPlatform = .current == .iOS ? .tvOS : .iOS
+    let other: MoreAppsPlatform = MoreAppsPlatform.current == .iOS ? .tvOS : .iOS
     let filtered = [TestFixtures.app(platforms: [other])]
     let visible = [TestFixtures.app(platforms: [.current])]
     let host = UIHostingController(rootView: MoreAppsSwiftUIView(apps: filtered))
