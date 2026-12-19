@@ -6,7 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && canImport(UIKit)
   import SwiftUI
 
   /// A SwiftUI wrapper around the UIKit-based ``MoreAppsView``.

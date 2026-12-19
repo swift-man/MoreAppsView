@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import ComposableArchitecture
 import UIKit
 
@@ -103,3 +104,4 @@ final class MoreAppsImpressionTracker {
     }
   }
 }
+#endif

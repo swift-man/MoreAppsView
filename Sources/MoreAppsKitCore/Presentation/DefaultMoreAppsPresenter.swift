@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import Foundation
 #if os(iOS)
   import StoreKit
@@ -314,4 +315,5 @@ public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
       }
     }
   }
+#endif
 #endif

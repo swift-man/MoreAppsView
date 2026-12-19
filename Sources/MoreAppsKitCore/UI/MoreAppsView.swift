@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import ComposableArchitecture
 import UIKit
 
@@ -698,3 +699,4 @@ extension MoreAppsView: UICollectionViewDelegate {
     impressions.schedule()
   }
 }
+#endif

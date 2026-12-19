@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import UIKit
 
 /// Tracks host visibility without taking ownership of a host's scroll delegate.
@@ -232,3 +233,4 @@ final class MoreAppsVisibility: NSObject {
     return false
   }
 }
+#endif

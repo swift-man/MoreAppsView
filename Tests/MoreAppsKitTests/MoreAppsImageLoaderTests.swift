@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import Foundation
 import MoreAppsNetworking
 import Testing
@@ -947,3 +948,4 @@ private final class ImageMockURLProtocol: URLProtocol {
     Self.onStopLoading?()
   }
 }
+#endif

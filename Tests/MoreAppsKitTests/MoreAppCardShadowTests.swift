@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 #if os(tvOS)
   import Testing
   import UIKit
@@ -32,4 +33,5 @@
       try checkShadow()
     }
   }
+#endif
 #endif

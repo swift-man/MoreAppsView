@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsKit
 import MoreAppsNetworking
 import Testing
@@ -508,3 +509,4 @@ struct MoreAppsCardDesignTests {
     }
   #endif
 }
+#endif

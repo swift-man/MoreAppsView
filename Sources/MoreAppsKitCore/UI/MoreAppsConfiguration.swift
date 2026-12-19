@@ -6,10 +6,22 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-import UIKit
+#if os(macOS)
+  import SwiftUI
+#else
+  import UIKit
+#endif
 
 /// Visual and behavioral options for ``MoreAppsView``.
 public struct MoreAppsConfiguration: Equatable {
+  #if os(macOS)
+    /// Native SwiftUI content insets.
+    public typealias Insets = EdgeInsets
+  #else
+    /// Native directional content insets.
+    public typealias Insets = NSDirectionalEdgeInsets
+  #endif
+
   /// An optional title override. `nil` uses the package-localized title.
   public var title: String?
 
@@ -27,7 +39,7 @@ public struct MoreAppsConfiguration: Equatable {
   public var cardSpacing: CGFloat
 
   /// Insets around the scrolling card content.
-  public var contentInsets: NSDirectionalEdgeInsets
+  public var contentInsets: Insets
 
   /// An optional maximum number of displayed apps.
   public var maximumNumberOfItems: Int?
@@ -75,7 +87,7 @@ public struct MoreAppsConfiguration: Equatable {
     hidesWhenEmpty: Bool = true,
     cardCornerRadius: CGFloat = 16,
     cardSpacing: CGFloat = MoreAppsPlatform.current == .tvOS ? 32 : 12,
-    contentInsets: NSDirectionalEdgeInsets = .init(
+    contentInsets: Insets = .init(
       top: 8,
       leading: 16,
       bottom: 8,

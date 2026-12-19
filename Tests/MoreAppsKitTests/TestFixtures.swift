@@ -157,6 +157,7 @@ final class AsyncTestSignal: @unchecked Sendable {
   }
 }
 
+#if canImport(UIKit)
 @MainActor
 func waitForImageRequestToFinish(
   in view: MoreAppsFocusedBackgroundView
@@ -183,3 +184,4 @@ func waitForImageRequestToFinish(
   await completion.wait()
   view.imageRequestDidFinish = previousHandler
 }
+#endif

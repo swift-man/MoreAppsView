@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import MoreAppsKit
 import SwiftUI
 import Testing
@@ -99,3 +100,4 @@ struct MoreAppsSwiftUISizingTests {
     #expect(host.sizeThatFits(in: proposal).height > 0)
   }
 }
+#endif

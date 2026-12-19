@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import UIKit
 
 // Tests subclass the cell to supply tvOS focus and motion state without an active scene.
@@ -410,3 +411,4 @@ class MoreAppCardCell: UICollectionViewCell {
     ])
   }
 }
+#endif

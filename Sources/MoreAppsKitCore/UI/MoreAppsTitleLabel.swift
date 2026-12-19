@@ -6,6 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
+#if canImport(UIKit)
 import UIKit
 
 @MainActor
@@ -73,3 +74,4 @@ final class MoreAppsTitleLabel: UILabel {
     }
   #endif
 }
+#endif

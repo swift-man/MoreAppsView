@@ -1,6 +1,6 @@
 # MoreAppsKit
 
-MoreAppsKit is a reusable UIKit package for cross-promoting your own apps with
+MoreAppsKit is a reusable Swift package for cross-promoting your own apps with
 clean, horizontally scrolling App Store-style cards. It filters the catalog for
 the host platform, removes the current app, can present platform-native store
 entry points, and emits optional closure-based events without collecting user
@@ -9,7 +9,7 @@ data.
 The implementation uses The Composable Architecture (TCA) for state and effects,
 `swift-dependencies` for replaceable host and URL-opening dependencies, Alamofire
 for remote JSON and image HTTP requests, and a
-`UICollectionViewDiffableDataSource` for incremental UI updates.
+`UICollectionViewDiffableDataSource` for UIKit updates. macOS uses native SwiftUI.
 
 ## Requirements
 
@@ -17,9 +17,9 @@ for remote JSON and image HTTP requests, and a
 - Swift 5 language mode (`swift-tools-version: 5.9`)
 - iOS 26.0 or newer
 - tvOS 26.0 or newer
-- UIKit
+- macOS 26.0 or newer
 
-macOS, watchOS, and visionOS are not supported in this release.
+watchOS and visionOS are not supported.
 
 ## Installation
 
@@ -302,7 +302,28 @@ continue to the previous catalog's App Store fallback.
 See [Samples/tvOS/MoreAppsExampleViewController.swift](Samples/tvOS/MoreAppsExampleViewController.swift)
 for a complete example.
 
-## Full-screen catalog (iOS and tvOS)
+## macOS integration
+
+See the [macOS example](Samples/macOS/MoreAppsExample.swift).
+Use `MoreAppsView(apps: apps)` for a SwiftUI banner or
+`MoreAppsScreen(url: catalogURL, focusedAppID: initialID)` for a complete window.
+Cards support pointer hover and keyboard focus. The same TCA reducer filters by
+the host bundle and platform, while NSWorkspace handles eligible deep links
+and external App Store URLs. No UIKit or StoreKit overlay is required.
+Sandboxed Mac hosts need outgoing network access to fetch the catalog and artwork.
+
+Use a single version 1 catalog for all three platforms. Add this entry to the
+appropriate app’s `destinations` array only if it has a Mac product (replace the sample ID):
+
+```json
+{"platform":"macOS","appStoreURL":"https://apps.apple.com/app/id2222222222"}
+```
+
+Older clients reject unknown platform values when decoding the entire document.
+Serve the expanded catalog at a new URL until all clients support macOS.
+The existing sample URL intentionally remains compatible with older releases.
+
+## Full-screen catalog (iOS, tvOS and macOS)
 
 Use the `MoreAppsKit` product for a complete screen. Present it as a navigation
 destination or full-screen cover, without an enclosing scroll view:
@@ -330,7 +351,7 @@ view = MoreAppsScreenView(url: catalogURL, focusedAppID: "andromeda-17k",
 
 Omit both optional arguments for ordinary entry. Only allow custom schemes
 trusted by the host. Selecting a card tries its eligible deep link, then the
-iOS StoreKit overlay (external fallback) or the tvOS App Store directly.
+iOS StoreKit overlay (external fallback) or the external store on tvOS and macOS.
 There is no detail screen. The initial ID scrolls into view once; iOS outlines
 the card, while tvOS prefers it for focus and follows focus with artwork.
 Missing or filtered IDs leave the default position unchanged. Keep the same
@@ -421,7 +442,7 @@ when the filtered result is empty.
 `MoreAppsConfiguration.selectionBehavior` supports two policies:
 
 - `.directOpen` preserves the original behavior and remains the default.
-- `.platformPresentation` uses an iOS StoreKit overlay. On tvOS it intentionally
+- `.platformPresentation` uses an iOS StoreKit overlay. On tvOS and macOS it intentionally
   matches `.directOpen`, so no presenter or presenting view controller is needed.
 
 In direct-open mode, the TCA reducer:
@@ -444,7 +465,7 @@ are rejected. Add only the target apps' trusted scheme names to
 In platform-presentation mode, iOS tries the same validated deep link first. A
 failed or missing deep link presents `SKOverlay` using the numeric identifier in
 the validated App Store URL, and a presentation failure safely falls back to the
-App Store URL. tvOS bypasses the presentation dependency and follows the direct
+App Store URL. tvOS and macOS bypass the presentation dependency and follow the direct
 deep-link-first, App-Store-fallback flow immediately.
 
 A custom `MoreAppsPresenting` implementation keeps `present(_:)` suspended until
@@ -590,6 +611,7 @@ caller but are not cached.
 | `ImageLoading` | Core image-loading protocol; Alamofire implementation is in `MoreAppsKitNetworking` |
 | `MoreAppsKitNetworking/ImageLoading` | Alamofire image bytes, MIME checks, in-flight sharing, memory caches |
 | `UI` | Configuration, reusable card cell, diffable UIKit view, SwiftUI wrapper |
+| `Mac` | Native SwiftUI banner, category shelves and keyboard focus |
 | `Resources` | English and Korean string catalog, fixed first-screenshot `DefaultBackgrounds.json` |
 | `Tests` | Swift Testing suites for filters, reducer effects, providers, and empty UI |
 
@@ -602,6 +624,7 @@ xcrun swift-format lint --strict --recursive --parallel \
   --configuration .swift-format Package.swift Samples Sources Tests
 xcodebuild -scheme MoreAppsKit -destination 'generic/platform=iOS' build
 xcodebuild -scheme MoreAppsKit -destination 'generic/platform=tvOS' build
+swift test  # macOS
 ```
 
 Run the Swift Testing suites on installed iOS 26 and tvOS 26 simulators:

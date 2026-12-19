@@ -1,0 +1,187 @@
+//
+//  MacMoreAppsView.swift
+//  MoreAppsKit
+//
+//  Created by SwiftMan on 12/19/26.
+//  Copyright © 2026 MoreAppsKit. All rights reserved.
+//
+
+#if os(macOS)
+  import ComposableArchitecture
+  import SwiftUI
+
+  /// Native macOS banner or grouped catalog, backed by the shared reducer.
+  @MainActor
+  public struct MoreAppsView: View {
+    private let apps: [MoreApp]?
+    private let provider: MoreAppsProviderClient?
+    private let initialID: String?
+    private let configuration: MoreAppsConfiguration
+    private let imageLoader: any MoreAppsImageLoading
+    private let onEvent: ((MoreAppsEvent) -> Void)?
+    @State private var store: StoreOf<MoreAppsFeature>?
+    @FocusState private var focus: String?
+    @State private var revealed = false
+
+    /// Displays a horizontal strip using an injected artwork loader.
+    public init(
+      apps: [MoreApp], configuration: MoreAppsConfiguration = .default,
+      imageLoader: any MoreAppsImageLoading, onEvent: ((MoreAppsEvent) -> Void)? = nil
+    ) {
+      self.apps = apps
+      provider = nil
+      initialID = nil
+      self.configuration = configuration
+      self.imageLoader = imageLoader
+      self.onEvent = onEvent
+    }
+
+    package init(
+      provider: any MoreAppsProviding, focusedAppID: String?, configuration: MoreAppsConfiguration,
+      imageLoader: any MoreAppsImageLoading, onEvent: ((MoreAppsEvent) -> Void)?
+    ) {
+      apps = nil
+      self.provider = MoreAppsProviderClient(provider)
+      initialID = focusedAppID
+      self.configuration = configuration
+      self.imageLoader = imageLoader
+      self.onEvent = onEvent
+    }
+
+    /// Renders only destinations available to this Mac.
+    public var body: some View {
+      Group {
+        if let store {
+          content(store)
+            .task(id: onEvent == nil ? nil : store.pendingEvents.first?.id) { deliver(store) }
+            .onChange(of: apps) { _, items in
+              if let items { store.send(.setApps(items)) }
+            }
+            .onChange(of: configuration) { _, options in
+              store.send(.setMaximumNumberOfItems(options.maximumNumberOfItems))
+              store.send(.setAllowedCustomDeepLinkSchemes(options.allowedCustomDeepLinkSchemes))
+            }
+        } else {
+          Color.clear.frame(height: 0).onAppear { start() }
+        }
+      }
+    }
+
+    private func start() {
+      guard store == nil else { return }
+      let session = Store(
+        initialState: MoreAppsFeature.State(
+          maximumNumberOfItems: configuration.maximumNumberOfItems,
+          allowedCustomDeepLinkSchemes: configuration.allowedCustomDeepLinkSchemes
+        )
+      ) {
+        MoreAppsFeature()
+      } withDependencies: {
+        $0.moreAppsEnvironment = .live
+      }
+      store = session
+      if let provider { session.send(.load(provider)) }
+      if let apps { session.send(.setApps(apps)) }
+    }
+
+    private func deliver(_ session: StoreOf<MoreAppsFeature>) {
+      guard let onEvent, let next = session.pendingEvents.first else { return }
+      session.send(.eventDelivered(next.id))
+      onEvent(next.event)
+    }
+
+    @ViewBuilder private func content(_ session: StoreOf<MoreAppsFeature>) -> some View {
+      if let provider {
+        let rows = MoreAppsSection.grouped(session.apps)
+        ScrollViewReader { vertical in
+          ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+              heading
+              status(session, provider)
+              ForEach(rows, id: \.apps.first?.id) { row in
+                if let title = row.title {
+                  Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                }
+                shelf(row.apps, session)
+                  .id(row.apps.first?.id)
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
+            .onChange(of: session.dataSessionID, initial: true) { _, _ in
+              guard !revealed, session.dataSessionID > 0 else { return }
+              revealed = true
+              guard let initialID,
+                let row = rows.first(where: { $0.apps.contains { $0.id == initialID } })
+              else { return }
+              vertical.scrollTo(row.apps.first?.id, anchor: .center)
+              focus = initialID
+            }
+          }
+        }
+      } else if !session.apps.isEmpty || !configuration.hidesWhenEmpty {
+        VStack(alignment: .leading) {
+          heading
+          shelf(session.apps, session)
+        }
+      } else {
+        Color.clear.frame(height: 0)
+      }
+    }
+
+    @ViewBuilder private var heading: some View {
+      if configuration.showsTitle {
+        Text(configuration.title ?? String(localized: "more_apps_title", bundle: .module))
+          .font(provider == nil ? .headline : .largeTitle.bold()).accessibilityAddTraits(.isHeader)
+      }
+    }
+
+    @ViewBuilder private func status(_ session: StoreOf<MoreAppsFeature>, _ client: MoreAppsProviderClient) -> some View
+    {
+      if session.isLoading {
+        ProgressView(String(localized: "more_apps_loading", bundle: .module))
+      } else if session.showingCache || session.lastLoadFailed {
+        HStack {
+          Text(
+            session.showingCache
+              ? String(localized: "more_apps_cached", bundle: .module)
+              : String(localized: "more_apps_error", bundle: .module))
+          Button(
+            session.showingCache
+              ? String(localized: "more_apps_refresh", bundle: .module)
+              : String(localized: "more_apps_retry", bundle: .module)
+          ) { session.send(.load(client)) }
+        }
+      } else if session.apps.isEmpty {
+        Text("more_apps_empty", bundle: .module)
+      }
+    }
+
+    private func shelf(_ items: [MoreApp], _ session: StoreOf<MoreAppsFeature>) -> some View {
+      return ScrollViewReader { horizontal in
+        ScrollView(.horizontal) {
+          HStack(spacing: configuration.cardSpacing) {
+            ForEach(items) { app in
+              MacAppCard(app: app, configuration: configuration, loader: imageLoader) {
+                session.send(.selected(appID: app.id))
+              }
+              .focused($focus, equals: app.id)
+              .id(app.id)
+              .onScrollVisibilityChange { visible in
+                if visible { session.send(.itemBecameVisible(appID: app.id)) }
+              }
+            }
+          }
+          .padding(configuration.contentInsets)
+        }
+        .onChange(of: focus, initial: true) { _, id in
+          guard let id, items.contains(where: { $0.id == id }) else { return }
+          horizontal.scrollTo(id, anchor: .center)
+        }
+      }
+    }
+  }
+
+  /// SwiftUI banner name shared with iOS and tvOS.
+  public typealias MoreAppsSwiftUIView = MoreAppsView
+#endif
