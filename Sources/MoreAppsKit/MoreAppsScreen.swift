@@ -11,14 +11,19 @@ import MoreAppsNetworking
 import SwiftUI
 
 struct ScreenProvider: ScreenCatalogProviding {
-  let remote: RemoteJSONMoreAppsProvider
+  private let makeRemote: @Sendable () -> RemoteJSONMoreAppsProvider
+
+  // Defer Alamofire session creation until a load actually starts.
+  init(remote: @autoclosure @escaping @Sendable () -> RemoteJSONMoreAppsProvider) {
+    makeRemote = remote
+  }
 
   func fetchApps() async throws -> [MoreApp] {
     try await screenCatalog().apps
   }
 
   func screenCatalog() async throws -> ScreenCatalog {
-    try await remote.screenCatalog()
+    try await makeRemote().screenCatalog()
   }
 }
 

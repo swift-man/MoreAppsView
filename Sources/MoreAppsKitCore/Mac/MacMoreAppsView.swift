@@ -21,6 +21,8 @@
     private let onEvent: ((MoreAppsEvent) -> Void)?
     @State private var store: StoreOf<MoreAppsFeature>?
     @FocusState private var focus: String?
+    @State private var initialTarget: String?
+    @State private var rowPosition: Int?
     @State private var revealed = false
 
     /// Displays a horizontal strip using an injected artwork loader.
@@ -53,7 +55,7 @@
       Group {
         if let store {
           content(store)
-            .task(id: onEvent == nil ? nil : store.pendingEvents.first?.id) { deliver(store) }
+            .task(id: onEvent == nil ? nil : store.pendingEvents.last?.id) { deliver(store) }
             .onChange(of: apps) { _, items in
               if let items { store.send(.setApps(items)) }
             }
@@ -85,40 +87,47 @@
     }
 
     private func deliver(_ session: StoreOf<MoreAppsFeature>) {
-      guard let onEvent, let next = session.pendingEvents.first else { return }
-      session.send(.eventDelivered(next.id))
-      onEvent(next.event)
+      guard let onEvent, !Task.isCancelled else { return }
+      // Multiple cards can become visible in the same layout pass.
+      // Drain that snapshot without depending on a redraw for each event.
+      for next in session.pendingEvents {
+        session.send(.eventDelivered(next.id))
+        onEvent(next.event)
+      }
     }
 
     @ViewBuilder private func content(_ session: StoreOf<MoreAppsFeature>) -> some View {
       if let provider {
         let rows = MoreAppsSection.grouped(session.apps)
-        ScrollViewReader { vertical in
-          ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-              heading
-              status(session, provider)
-              ForEach(rows, id: \.apps.first?.id) { row in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 20) {
+            heading
+            status(session, provider)
+            ForEach(rows.indices, id: \.self) { index in
+              let row = rows[index]
+              VStack(alignment: .leading, spacing: 12) {
                 if let title = row.title {
                   Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 }
                 shelf(row.apps, session)
-                  .id(row.apps.first?.id)
               }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
-            .onChange(of: session.dataSessionID, initial: true) { _, _ in
-              guard !revealed, session.dataSessionID > 0 else { return }
-              revealed = true
-              guard let initialID,
-                let row = rows.first(where: { $0.apps.contains { $0.id == initialID } })
-              else { return }
-              vertical.scrollTo(row.apps.first?.id, anchor: .center)
-              focus = initialID
+              .id(index)
             }
           }
+          .scrollTargetLayout()
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(24)
+          .onChange(of: session.dataSessionID, initial: true) { _, _ in
+            guard !revealed, session.dataSessionID > 0 else { return }
+            revealed = true
+            guard let initialID,
+              let index = rows.firstIndex(where: { $0.apps.contains { $0.id == initialID } })
+            else { return }
+            rowPosition = index
+            initialTarget = initialID
+          }
         }
+        .scrollPosition(id: $rowPosition, anchor: .center)
       } else if !session.apps.isEmpty || !configuration.hidesWhenEmpty {
         VStack(alignment: .leading) {
           heading
@@ -160,21 +169,33 @@
     private func shelf(_ items: [MoreApp], _ session: StoreOf<MoreAppsFeature>) -> some View {
       return ScrollViewReader { horizontal in
         ScrollView(.horizontal) {
-          HStack(spacing: configuration.cardSpacing) {
+          LazyHStack(spacing: configuration.cardSpacing) {
             ForEach(items) { app in
-              MacAppCard(app: app, configuration: configuration, loader: imageLoader) {
+              MacAppCard(
+                app: app, configuration: configuration, loader: imageLoader,
+                sessionID: session.dataSessionID,
+                impress: {
+                  session.send(.itemBecameVisible(appID: app.id))
+                }
+              ) {
                 session.send(.selected(appID: app.id))
               }
               .focused($focus, equals: app.id)
               .id(app.id)
-              .onScrollVisibilityChange { visible in
-                if visible { session.send(.itemBecameVisible(appID: app.id)) }
-              }
             }
           }
           .padding(configuration.contentInsets)
         }
-        .onChange(of: focus, initial: true) { _, id in
+        .fixedSize(horizontal: false, vertical: true)
+        .task(id: initialTarget) {
+          guard let id = initialTarget, items.contains(where: { $0.id == id }) else { return }
+          await Task.yield()
+          guard !Task.isCancelled else { return }
+          horizontal.scrollTo(id, anchor: .center)
+          initialTarget = nil
+          focus = id
+        }
+        .onChange(of: focus) { _, id in
           guard let id, items.contains(where: { $0.id == id }) else { return }
           horizontal.scrollTo(id, anchor: .center)
         }

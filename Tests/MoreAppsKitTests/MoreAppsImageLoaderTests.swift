@@ -6,11 +6,13 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(UIKit)
 import Foundation
 import MoreAppsNetworking
 import Testing
-import UIKit
+import ImageIO
+#if canImport(UIKit)
+  import UIKit
+#endif
 
 @testable import MoreAppsKit
 @testable import MoreAppsNetworking
@@ -42,15 +44,15 @@ struct MoreAppsImageLoaderTests {
       sessionConfiguration: configuration,
       imageDecoder: { data in
         decodeCounter.increment()
-        return UIImage(data: data, scale: 1)
+        return testImage(data)
       }
     )
     async let first = loader.image(for: Self.imageURL)
     async let second = loader.image(for: Self.imageURL)
     let images = try await (first, second)
 
-    #expect(images.0.size.width > 0)
-    #expect(images.1.size.height > 0)
+    #expect(pixels(images.0).width > 0)
+    #expect(pixels(images.1).height > 0)
     #expect(requestCounter.count == 1)
     #expect(decodeCounter.count == 1)
 
@@ -105,8 +107,8 @@ struct MoreAppsImageLoaderTests {
 
     await gate.release()
     let images = try await (first.value, second.value)
-    #expect(images.0.size.width > 0)
-    #expect(images.1.size.height > 0)
+    #expect(pixels(images.0).width > 0)
+    #expect(pixels(images.1).height > 0)
     #expect(requestCounter.count == 1)
     #expect(decodeCounter.count == 1)
   }
@@ -180,7 +182,7 @@ struct MoreAppsImageLoaderTests {
     }
 
     let image = try await loader.image(for: Self.imageURL)
-    #expect(image.size.width > 0)
+    #expect(pixels(image).width > 0)
     #expect(counter.count == 2)
   }
 
@@ -226,7 +228,7 @@ struct MoreAppsImageLoaderTests {
     let loader = MoreAppsImageLoader(
       sessionConfiguration: configuration,
       maximumResponseByteCount: 32,
-      imageDecoder: { UIImage(data: $0, scale: 1) }
+      imageDecoder: { testImage($0) }
     )
 
     do {
@@ -271,15 +273,14 @@ struct MoreAppsImageLoaderTests {
   @Test
   func testLargePixelImageIsDownsampledBeforeCaching() async throws {
     defer { ImageMockURLProtocol.handler = nil }
-    let renderer = UIGraphicsImageRenderer(
-      size: CGSize(width: 1_024, height: 1_024)
-    )
-    let imageData = renderer.pngData { context in
-      UIColor.systemBlue.setFill()
-      context.fill(
-        CGRect(x: 0, y: 0, width: 1_024, height: 1_024)
-      )
-    }
+    let context = try #require(CGContext(
+      data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 4096,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let buffer = NSMutableData()
+    let destination = try #require(CGImageDestinationCreateWithData(buffer, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+    try #require(CGImageDestinationFinalize(destination))
+    let imageData = buffer as Data
     ImageMockURLProtocol.handler = { request in
       (
         Self.response(for: request, contentType: "image/png"),
@@ -289,8 +290,8 @@ struct MoreAppsImageLoaderTests {
 
     let image = try await makeLoader().image(for: Self.imageURL)
 
-    #expect((image.cgImage?.width ?? .max) <= 512)
-    #expect((image.cgImage?.height ?? .max) <= 512)
+    #expect(pixels(image).width == 512)
+    #expect(pixels(image).height == 512)
   }
 
   @Test
@@ -325,7 +326,7 @@ struct MoreAppsImageLoaderTests {
       },
       sizedImageDecoder: { data, maximumPixelSize in
         decodedSizes.append(maximumPixelSize)
-        return UIImage(data: data, scale: 1)
+        return testImage(data)
       }
     )
 
@@ -379,7 +380,7 @@ struct MoreAppsImageLoaderTests {
       sessionConfiguration: configuration,
       sizedImageDecoder: { data, maximumPixelSize in
         decodedSizes.append(maximumPixelSize)
-        return UIImage(data: data, scale: 1)
+        return testImage(data)
       }
     )
 
@@ -408,7 +409,7 @@ struct MoreAppsImageLoaderTests {
       sessionConfiguration: configuration,
       sizedImageDecoder: { data, maximumPixelSize in
         decodedSizes.append(maximumPixelSize)
-        return UIImage(data: data, scale: 1)
+        return testImage(data)
       }
     )
 
@@ -468,7 +469,11 @@ struct MoreAppsImageLoaderTests {
       )
     )
     let oversizedCGImage = try #require(context.makeImage())
-    let oversizedImage = UIImage(cgImage: oversizedCGImage)
+    #if os(macOS)
+      let oversizedImage = oversizedCGImage
+    #else
+      let oversizedImage = UIImage(cgImage: oversizedCGImage)
+    #endif
     #expect(
       MoreAppsImageLoader.decodedCost(
         bytesPerRow: oversizedCGImage.bytesPerRow,
@@ -525,7 +530,7 @@ struct MoreAppsImageLoaderTests {
           twoWaiters.signal()
         }
       },
-      sizedImageDecoder: { data, _ in UIImage(data: data, scale: 1) }
+      sizedImageDecoder: { data, _ in testImage(data) }
     )
     let cardImage = Task {
       try await loader.image(
@@ -549,7 +554,7 @@ struct MoreAppsImageLoaderTests {
 
     responseGate.release()
     let image = try await backgroundImage.value
-    #expect(image.size.width > 0)
+    #expect(pixels(image).width > 0)
     #expect(requestCounter.count == 1)
   }
 
@@ -582,7 +587,7 @@ struct MoreAppsImageLoaderTests {
           twoWaiters.signal()
         }
       },
-      sizedImageDecoder: { data, _ in UIImage(data: data, scale: 1) }
+      sizedImageDecoder: { data, _ in testImage(data) }
     )
     let cardImage = Task {
       try await loader.image(
@@ -609,7 +614,7 @@ struct MoreAppsImageLoaderTests {
       for: Self.imageURL,
       maximumPixelSize: 1_920
     )
-    #expect(freshImage.size.width > 0)
+    #expect(pixels(freshImage).width > 0)
     #expect(requestCounter.count == 2)
   }
 
@@ -650,7 +655,7 @@ struct MoreAppsImageLoaderTests {
 
     do {
       let image = try await remainingCaller.value
-      #expect(image.size.width > 0)
+      #expect(pixels(image).width > 0)
       #expect(counter.count == 1)
     } catch {
       Issue.record("Shared request unexpectedly failed: \(error)")
@@ -712,7 +717,7 @@ struct MoreAppsImageLoaderTests {
     await expectCancellation(of: staleRequest)
 
     let image = try await loader.image(for: Self.imageURL)
-    #expect(image.size.width > 0)
+    #expect(pixels(image).width > 0)
     #expect(counter.count == 2)
   }
 
@@ -747,7 +752,7 @@ struct MoreAppsImageLoaderTests {
     await expectCancellation(of: staleRequest)
 
     let image = try await loader.image(for: Self.imageURL)
-    #expect(image.size.width > 0)
+    #expect(pixels(image).width > 0)
     #expect(counter.count == 2)
   }
 
@@ -758,7 +763,7 @@ struct MoreAppsImageLoaderTests {
   }
 
   private func expectCancellation(
-    of task: Task<UIImage, Error>
+    of task: Task<MoreAppsImage, Error>
   ) async {
     do {
       _ = try await task.value
@@ -823,14 +828,14 @@ private actor ImageDecodeGate {
   private let didStart = AsyncTestSignal()
   private var continuations: [CheckedContinuation<Void, Never>] = []
 
-  func decode(_ data: Data) async -> UIImage? {
+  func decode(_ data: Data) async -> MoreAppsImage? {
     didStart.signal()
     if isWaiting {
       await withCheckedContinuation { continuation in
         continuations.append(continuation)
       }
     }
-    return UIImage(data: data, scale: 1)
+    return testImage(data)
   }
 
   func waitUntilStarted() async {
@@ -948,4 +953,20 @@ private final class ImageMockURLProtocol: URLProtocol {
     Self.onStopLoading?()
   }
 }
-#endif
+
+private func testImage(_ data: Data) -> MoreAppsImage? {
+  #if os(macOS)
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
+  #else
+    return UIImage(data: data, scale: 1)
+  #endif
+}
+
+private func pixels(_ image: MoreAppsImage) -> CGSize {
+  #if os(macOS)
+    return CGSize(width: image.width, height: image.height)
+  #else
+    return CGSize(width: image.cgImage?.width ?? 0, height: image.cgImage?.height ?? 0)
+  #endif
+}

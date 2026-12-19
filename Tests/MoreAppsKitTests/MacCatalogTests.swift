@@ -16,7 +16,16 @@
   @testable import MoreAppsNetworking
 
   @MainActor
+  @Suite(.serialized)
   struct MacCatalogTests {
+    // A command-line test host doesn't own the desktop. Simulate occlusion
+    // independently of real window ordering and scroll clipping.
+    private final class TestWindow: NSWindow {
+      var covered = true {
+        didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) }
+      }
+      override var occlusionState: NSWindow.OcclusionState { covered ? [] : [.visible] }
+    }
     @Test
     func sharedDocumentUsesMacDestinationAndSkipsOverlay() async throws {
       let data = Data(
@@ -64,18 +73,86 @@
       let apps = [TestFixtures.app(id: "phone"), TestFixtures.app(id: "desktop", platforms: [.macOS])]
       var events: [MoreAppsEvent] = []
       let view = NSHostingView(rootView: MoreAppsView(apps: apps) { events.append($0) })
-      let window = NSWindow(
+      let window = TestWindow(
         contentRect: NSRect(x: 0, y: 0, width: 700, height: 220),
         styleMask: [.borderless], backing: .buffered, defer: false)
       window.contentView = view
-      defer { window.contentView = nil }
-      let clock = ContinuousClock()
-      let deadline = clock.now.advanced(by: .seconds(10))
-      repeat {
+      defer { window.orderOut(nil); window.contentView = nil }
+      try await wait(view) { view.fittingSize.height > 0 }
+      #expect(events.isEmpty)
+      window.center()
+      window.orderFrontRegardless()
+      try await wait(view) { window.isVisible }
+      #expect(events.isEmpty)
+      window.covered = false
+      try await wait(view) { !events.isEmpty }
+      #expect(events == [.impression(appID: "desktop")])
+      view.rootView = MoreAppsView(apps: [TestFixtures.app(id: "desktop", platforms: [.macOS], sortOrder: 2)]) {
+        events.append($0)
+      }
+      try await wait(view) { events.count >= 2 }
+      #expect(events == Array(repeating: .impression(appID: "desktop"), count: 2))
+    }
+
+    private final class Loader: MoreAppsImageLoading {
+      var requests = [URL]()
+      func image(for url: URL) async throws -> CGImage {
+        requests.append(url)
+        throw URLError(.badServerResponse)
+      }
+      func image(for url: URL, maximumPixelSize: Int) async throws -> CGImage { try await image(for: url) }
+    }
+
+    @Test
+    func distantTargetAndLoaderReplacement() async throws {
+      _ = NSApplication.shared
+      let apps = (0..<100).map { index in
+        var app = MoreApp(
+          id: "app-\(index)", bundleIdentifier: "sample.\(index)", name: "App \(index)",
+          iconURL: URL(string: "https://example.invalid/\(index).png"),
+          destinations: [.init(platform: .macOS, appStoreURL: TestFixtures.iOSStoreURL)], sortOrder: index)
+        let row = index / 10
+        app.category = MoreAppsCategory(id: "row-\(row)", title: ["en": "Row \(row)"], sortOrder: row)
+        return app
+      }
+      let first = Loader()
+      let second = Loader()
+      var events: [MoreAppsEvent] = []
+      func screen(_ loader: Loader) -> MoreAppsView {
+        MoreAppsView(
+          provider: StaticMoreAppsProvider(apps: apps), focusedAppID: "app-99",
+          configuration: .default, imageLoader: loader, onEvent: { events.append($0) })
+      }
+      let view = NSHostingView(rootView: screen(first))
+      let window = TestWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 520, height: 300),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.center()
+      window.orderFrontRegardless()
+      window.covered = false
+      let target = try #require(apps.last?.iconURL)
+      do {
+        try await wait(view) { first.requests.contains(target) && events.contains(.impression(appID: "app-99")) }
+      } catch {
+        Issue.record("Target not reached. Visible events: \(events), requests: \(first.requests)")
+        return
+      }
+      #expect(first.requests.count < 10)
+      #expect(!events.contains(.impression(appID: "app-50")))
+      view.rootView = screen(second)
+      try await wait(view) { second.requests.contains(target) }
+      #expect(events.filter { $0 == .impression(appID: "app-99") }.count == 1)
+    }
+
+    private func wait(_ view: NSView, until ready: () -> Bool) async throws {
+      let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+      while !ready() {
+        guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
         view.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(20))
-      } while events.isEmpty && clock.now < deadline
-      #expect(events == [.impression(appID: "desktop")])
+      }
     }
   }
 #endif

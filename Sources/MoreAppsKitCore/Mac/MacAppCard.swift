@@ -14,7 +14,16 @@
     let app: MoreApp
     let configuration: MoreAppsConfiguration
     let loader: any MoreAppsImageLoading
+    let sessionID: Int
+    let impress: () -> Void
     let select: () -> Void
+    @State private var visible = false
+    @State private var intersects = false
+    @State private var visibleSession: Int?
+    private struct Request: Equatable {
+      let url: URL?
+      let loader: ObjectIdentifier
+    }
     @State private var artwork: CGImage?
     @State private var hovered = false
 
@@ -52,9 +61,19 @@
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
       .accessibilityHint(Text("more_apps_open_hint", bundle: .module))
-      .task(id: app.iconURL) {
+      .background {
+        MacCardVisibility(session: sessionID) { shown in
+          visible = shown
+          visibleSession = shown ? sessionID : nil
+        }
+      }
+      .onScrollVisibilityChange(threshold: 0.001) { intersects = $0 }
+      .onChange(of: intersects ? visibleSession : nil, initial: true) { _, id in
+        if id == sessionID { impress() }
+      }
+      .task(id: Request(url: visible && intersects ? app.iconURL : nil, loader: ObjectIdentifier(loader))) {
         artwork = nil
-        guard let url = app.iconURL else { return }
+        guard visible, intersects, let url = app.iconURL else { return }
         let image = try? await loader.image(for: url, maximumPixelSize: 168)
         if !Task.isCancelled { artwork = image }
       }

@@ -69,17 +69,21 @@ When using the split products directly, pass the networking loader explicitly:
 import MoreAppsKitCore
 import MoreAppsNetworking
 
+#if os(macOS)
+let moreAppsView = MoreAppsView(apps: apps, imageLoader: MoreAppsImageLoader.shared)
+#else
 let moreAppsView = MoreAppsView(
   configuration: .default,
   opener: DefaultMoreAppsOpener.shared,
   imageLoader: MoreAppsImageLoader.shared
 )
+#endif
 ```
 
 ## Static catalog
 
 Each app supplies a separate destination for each supported platform. The same
-metadata array can therefore be shared by iOS and tvOS hosts:
+metadata array can therefore be shared by iOS, tvOS and macOS hosts:
 
 ```swift
 import MoreAppsKit
@@ -547,8 +551,8 @@ selected at launch. Runtime language switching is not supported.
 
 ## SwiftUI
 
-The package also provides a thin wrapper whose core remains the UIKit collection
-view:
+On iOS and tvOS, the SwiftUI wrapper hosts a UIKit collection view.
+On macOS, the same name refers to the native SwiftUI banner:
 
 ```swift
 MoreAppsSwiftUIView(
@@ -558,7 +562,7 @@ MoreAppsSwiftUIView(
 )
 ```
 
-The wrapper measures the row at the width proposed by SwiftUI. With
+The UIKit wrapper measures the row at the width proposed by SwiftUI. With
 `hidesWhenEmpty` enabled, it reports zero height when filtering leaves no
 apps and restores the row when the catalog has visible apps again. A finite
 height proposal limits the viewport so large content scrolls inside the row.
