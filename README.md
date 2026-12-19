@@ -371,6 +371,9 @@ object contains `categories` and `apps`. Each category has a unique nonempty
 are sorted within each row; rows sort by category priority then ID. Empty
 categories disappear. Unknown or absent IDs collect in a final Other row.
 An ungrouped array still produces one row without a category heading.
+In array catalogs, apps with the same embedded category ID share one row.
+If their metadata differs, the first eligible app in display order supplies
+the row title and category priority.
 The original banner views remain single rows.
 
 The provider resolves each version 1 reference into read-only `MoreApp.category`

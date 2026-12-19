@@ -37,12 +37,13 @@ struct MoreAppsSection {
 
   // Input has already passed the reducer's eligibility, ordering and deduplication rules.
   static func grouped(_ apps: [MoreApp], preferences: [String] = Bundle.module.preferredLocalizations) -> [Self] {
-    let groups = Dictionary(grouping: apps, by: \.category)
-    let categories = groups.keys.compactMap { $0 }.sorted {
+    let groups = Dictionary(grouping: apps, by: { $0.category?.id })
+    // In array catalogs the first eligible app in display order defines the row metadata.
+    let categories = groups.values.compactMap { $0.first?.category }.sorted {
       ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id)
     }
     var rows = categories.map {
-      Self(title: $0.label(preferences: preferences), apps: groups[$0] ?? [])
+      Self(title: $0.label(preferences: preferences), apps: groups[$0.id] ?? [])
     }
     if let others = groups[nil] {
       let title = rows.isEmpty ? nil : String(localized: "more_apps_other", bundle: .module)

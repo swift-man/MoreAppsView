@@ -53,6 +53,23 @@ struct MoreAppsCatalogTests {
   }
 
   @Test
+  func arrayGroupsConflictingMetadataByCategoryID() throws {
+    var later = TestFixtures.app(id: "later", sortOrder: 2)
+    later.category = MoreAppsCategory(id: "space", title: ["en": "Old"], sortOrder: 1)
+    var first = TestFixtures.app(id: "first", sortOrder: 0)
+    first.category = MoreAppsCategory(id: "space", title: ["en": "Space"], sortOrder: 3)
+    var games = TestFixtures.app(id: "games", sortOrder: 1)
+    games.category = MoreAppsCategory(id: "games", title: ["en": "Games"], sortOrder: 2)
+
+    let data = try JSONEncoder().encode([later, first, games])
+    let catalog = try JSONDecoder().decode(MoreAppsCatalog.self, from: data)
+    let eligible = MoreAppsFilter.filtered(catalog.apps, for: .iOS, excluding: nil)
+    let rows = MoreAppsSection.grouped(eligible, preferences: ["en"])
+    #expect(rows.map(\.title) == ["Games", "Space"])
+    #expect(rows.map { $0.apps.map(\.id) } == [["games"], ["first", "later"]])
+  }
+
+  @Test
   func invalidVersionOrDuplicateIDsFail() {
     for json in [
       #"{"version":2,"categories":[],"apps":[]}"#,
