@@ -17,6 +17,33 @@ import Testing
 @Suite(.serialized)
 struct RemoteJSONMoreAppsProviderTests {
   @Test
+  func screenRestoresLastValidDocumentWhileStandaloneProviderThrows() async throws {
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer {
+      RemoteJSONMockURLProtocol.handler = nil
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let cache = MoreAppsCatalogCache(directory: directory)
+    let provider = makeProvider()
+    let response = try #require(
+      HTTPURLResponse(
+        url: provider.url, statusCode: 200, httpVersion: nil, headerFields: nil))
+    RemoteJSONMockURLProtocol.handler = { _ in (response, Self.validJSON) }
+    let initial = try await provider.fetchScreenApps(cache: cache)
+    #expect(initial.apps.first?.id == "reaction-speed")
+    #expect(!initial.restored)
+    RemoteJSONMockURLProtocol.handler = { _ in (response, Data("invalid".utf8)) }
+    let restored = try await provider.fetchScreenApps(cache: cache)
+    #expect(restored.restored)
+    #expect(restored.apps == initial.apps)
+    RemoteJSONMockURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+    #expect(try await provider.fetchScreenApps(cache: cache).apps == initial.apps)
+    await #expect(throws: RemoteJSONMoreAppsProviderError.self) {
+      try await provider.fetchApps()
+    }
+  }
+
+  @Test
   func testRemoteJSONDecodesCatalog() async throws {
     defer { RemoteJSONMockURLProtocol.handler = nil }
     RemoteJSONMockURLProtocol.handler = { request in

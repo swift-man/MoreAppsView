@@ -19,6 +19,11 @@ import UIKit
 @MainActor
 public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
   private weak var presentingViewController: UIViewController?
+  weak var presentingView: UIView?
+
+  override init() {
+    super.init()
+  }
   private var pendingPresentationID: UUID?
   private var pendingContinuation:
     CheckedContinuation<
@@ -27,6 +32,17 @@ public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
     >?
 
   #if os(iOS)
+    static func isCovered(_ view: UIView) -> Bool {
+      var responder: UIResponder? = view
+      while let current = responder {
+        if let controller = current as? UIViewController {
+          return controller.presentedViewController != nil
+        }
+        responder = current.next
+      }
+      return false
+    }
+
     private var activeOverlay: SKOverlay?
     private weak var activeWindowScene: UIWindowScene?
     private var overlayCancellationState = MoreAppsOverlayCancellationState()
@@ -84,14 +100,15 @@ public final class DefaultMoreAppsPresenter: NSObject, MoreAppsPresenting {
       _ = request
       return .failed
     #else
+      // A covered screen is not a failed store request: avoid an external fallback.
+      if let presentingView, Self.isCovered(presentingView) { return .dismissed }
       if activeOverlay != nil {
         return overlayCancellationState.overlappingPresentationOutcome
       }
 
       guard
-        let host = presentingViewController,
-        host.presentedViewController == nil,
-        let scene = host.viewIfLoaded?.window?.windowScene,
+        presentingViewController?.presentedViewController == nil,
+        let scene = presentingView?.window?.windowScene ?? presentingViewController?.viewIfLoaded?.window?.windowScene,
         scene.activationState == .foregroundActive
       else {
         return .failed

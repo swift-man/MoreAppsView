@@ -31,6 +31,9 @@ public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   /// The ascending display priority.
   public let sortOrder: Int
 
+  /// Optional grouping information for the full-screen catalog.
+  public package(set) var category: MoreAppsCategory?
+
   /// Creates app promotion metadata.
   ///
   /// - Parameters:

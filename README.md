@@ -302,6 +302,70 @@ continue to the previous catalog's App Store fallback.
 See [Samples/tvOS/MoreAppsExampleViewController.swift](Samples/tvOS/MoreAppsExampleViewController.swift)
 for a complete example.
 
+## Full-screen catalog (iOS and tvOS)
+
+Use the `MoreAppsKit` product for a complete screen. Present it as a navigation
+destination or full-screen cover, without an enclosing scroll view:
+
+```swift
+import MoreAppsKit
+import SwiftUI
+
+struct Catalog: View {
+  let catalogURL: URL
+
+  var body: some View {
+    MoreAppsScreen(url: catalogURL, focusedAppID: "andromeda-17k",
+      allowedCustomDeepLinkSchemes: ["andromeda17k"])
+  }
+}
+```
+
+In UIKit, set the host controller's root view in `loadView()`:
+
+```swift
+view = MoreAppsScreenView(url: catalogURL, focusedAppID: "andromeda-17k",
+  allowedCustomDeepLinkSchemes: ["andromeda17k"])
+```
+
+Omit both optional arguments for ordinary entry. Only allow custom schemes
+trusted by the host. Selecting a card tries its eligible deep link, then the
+iOS StoreKit overlay (external fallback) or the tvOS App Store directly.
+There is no detail screen. The initial ID scrolls into view once; iOS outlines
+the card, while tvOS prefers it for focus and follows focus with artwork.
+Missing or filtered IDs leave the default position unchanged. Keep the same
+screen instance to preserve positions. Changing SwiftUI input values other
+than the event callback creates a new screen.
+
+Serve [catalog.json](Samples/RemoteJSON/catalog.json) over HTTPS. The version 1
+object contains `categories` and `apps`. Each category has a unique nonempty
+`id`, localized `title` map (language tags, with English fallback) and integer
+`sortOrder`. Each app optionally references one `categoryID`. Eligible apps
+are sorted within each row; rows sort by category priority then ID. Empty
+categories disappear. Unknown or absent IDs collect in a final Other row.
+An ungrouped array still produces one row without a category heading.
+The original banner views remain single rows.
+
+The provider resolves each version 1 reference into read-only `MoreApp.category`
+metadata. Encoding the returned apps as an array preserves that metadata inline
+for reuse with a static provider. Apps without a category omit the field.
+
+Screen URL initializers fetch on first attachment and atomically cache the
+last successfully decoded public response per URL in the app's Caches directory.
+On fetch or decoding failure they try that response, which can be stale or
+evicted by the OS. Do not use these initializers for private catalogs.
+The screen labels saved results and offers Refresh. Without usable data a
+failed request offers Try Again, while a successful empty result replaces
+old data without suggesting a network failure. Loading placeholders are
+static and announced as one accessibility element. The standalone provider
+below does not add this disk fallback.
+
+On compact iPhones the screen leaves room for the next card in multi-app
+rows. Single cards expand to fit up to 480 points. Each row uses the tallest
+measured caption and title combination, including Dynamic Type. Category
+names follow the package UI language. On Apple TV, a dark blue background
+remains visible when a focused app has no usable screenshot.
+
 ## Remote JSON
 
 `RemoteJSONMoreAppsProvider` uses Alamofire, requires HTTPS throughout redirects,

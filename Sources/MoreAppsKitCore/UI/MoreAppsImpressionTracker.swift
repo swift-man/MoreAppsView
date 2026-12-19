@@ -44,7 +44,7 @@ final class MoreAppsImpressionTracker {
     }
   }
 
-  private func stop() {
+  func stop() {
     checkTask?.cancel()
     checkTask = nil
     visibility.stopObserving()

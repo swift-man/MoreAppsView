@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "space",
+      "title": {
+        "en": "Space",
+        "ko": "우주"
+      },
+      "sortOrder": 10
+    },
+    {
+      "id": "games",
+      "title": {
+        "en": "Games",
+        "ko": "게임"
+      },
+      "sortOrder": 20
+    },
+    {
+      "id": "lifestyle",
+      "title": {
+        "en": "Lifestyle",
+        "ko": "라이프스타일"
+      },
+      "sortOrder": 30
+    }
+  ],
+  "apps": [
+    {
+      "id": "reaction-speed",
+      "bundleIdentifier": "com.example.reactionspeed",
+      "name": "Reaction Speed",
+      "subtitle": "Train your reflexes",
+      "iconURL": "https://example.com/reaction-speed.png",
+      "destinations": [
+        {
+          "platform": "iOS",
+          "appStoreURL": "https://apps.apple.com/app/id1234567890",
+          "deepLinkURL": "reactionspeed://home"
+        }
+      ],
+      "sortOrder": 10,
+      "categoryID": "games"
+    },
+    {
+      "id": "andromeda-17k",
+      "bundleIdentifier": "me.gorani.Andromeda17K",
+      "name": "Andromeda 17K: Clock&Wallpaper",
+      "subtitle": "17K galaxy panorama and full-screen clock",
+      "iconURL": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/fd/e7/8a/fde78abc-df06-a02f-0ccb-e3bc68c973c3/App_Icon-marketing.lsr/512x512bb.jpg",
+      "destinations": [
+        {
+          "platform": "tvOS",
+          "appStoreURL": "https://apps.apple.com/us/app/andromeda-17k-clock-wallpaper/id6786789129",
+          "deepLinkURL": "andromeda17k://",
+          "backgroundImageURL": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/f2/47/f8/f247f87c-b756-f833-1307-aee7f81f65db/Simulator_Screenshot_-_Apple_TV_4K__U00283rd_generation_U0029_-_2026-07-29_at_15.54.24.png/1920x1080bb.png"
+        }
+      ],
+      "sortOrder": 20,
+      "categoryID": "space"
+    },
+    {
+      "id": "shared-companion",
+      "bundleIdentifier": "com.example.sharedcompanion",
+      "name": "Shared Companion",
+      "subtitle": null,
+      "iconURL": null,
+      "destinations": [
+        {
+          "platform": "iOS",
+          "appStoreURL": "https://apps.apple.com/app/id2222222222",
+          "deepLinkURL": "sharedcompanion://ios"
+        },
+        {
+          "platform": "tvOS",
+          "appStoreURL": "https://apps.apple.com/app/id2222222222",
+          "deepLinkURL": "sharedcompanion://tvos"
+        }
+      ],
+      "sortOrder": 30,
+      "categoryID": "lifestyle"
+    },
+    {
+      "id": "answer-by-chance",
+      "bundleIdentifier": "me.gorani.AnswerByChance",
+      "name": "Answer by Chance:Ask & Reflect",
+      "subtitle": "Ask a question and turn the page",
+      "iconURL": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/2b/62/f5/2b62f583-8b36-71f8-688b-79f1202b9319/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg",
+      "destinations": [
+        {
+          "platform": "iOS",
+          "appStoreURL": "https://apps.apple.com/us/app/answer-by-chance-ask-reflect/id6784938737"
+        }
+      ],
+      "sortOrder": 40,
+      "categoryID": "lifestyle"
+    }
+  ]
+}

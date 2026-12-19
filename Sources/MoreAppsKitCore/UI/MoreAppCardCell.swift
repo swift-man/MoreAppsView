@@ -160,7 +160,8 @@ class MoreAppCardCell: UICollectionViewCell {
   func configure(
     with app: MoreApp,
     configuration: MoreAppsConfiguration,
-    imageLoader: any MoreAppsImageLoading
+    imageLoader: any MoreAppsImageLoading,
+    catalog: Bool = false
   ) {
     representedAppID = app.id
     imageTask?.cancel()
@@ -178,6 +179,11 @@ class MoreAppCardCell: UICollectionViewCell {
     subtitleLabel.isHidden =
       !configuration.showsSubtitle
       || app.subtitle?.isEmpty != false
+    if catalog {
+      textStack.setCustomSpacing(
+        subtitleLabel.isHidden ? MoreAppsCardMetrics.subtitleToActionSpacing : MoreAppsCardMetrics.textSpacing,
+        after: nameLabel)
+    }
 
     let placeholder =
       UIImage(
@@ -190,6 +196,19 @@ class MoreAppCardCell: UICollectionViewCell {
     iconImageView.image = placeholder
     iconImageView.tintColor = .secondaryLabel
 
+    let caption = Self.caption(for: app, configuration: configuration)
+    accessibilityTraits = caption.available ? [.button] : [.button, .notEnabled]
+    actionLabel.textColor = caption.available ? .link : .secondaryLabel
+    actionLabel.text = caption.action
+    accessibilityLabel = [app.name, subtitleLabel.isHidden ? nil : app.subtitle, caption.action]
+      .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    accessibilityHint = caption.hint
+    loadIcon(app, imageLoader: imageLoader)
+  }
+
+  static func caption(for app: MoreApp, configuration: MoreAppsConfiguration)
+    -> (action: String, hint: String?, available: Bool)
+  {
     let destination = app.destination(for: .current)
     let canOpen =
       MoreAppsURLPolicy.allowedDeepLink(
@@ -199,8 +218,6 @@ class MoreAppCardCell: UICollectionViewCell {
     let actionKey: String.LocalizationValue
     let hintKey: String.LocalizationValue?
     let available = canOpen || hasStore
-    accessibilityTraits = available ? [.button] : [.button, .notEnabled]
-    actionLabel.textColor = available ? .link : .secondaryLabel
     if !canOpen {
       actionKey = hasStore ? "more_apps_store_action" : "more_apps_unavailable"
       hintKey = hasStore ? "more_apps_store_hint" : nil
@@ -225,13 +242,10 @@ class MoreAppCardCell: UICollectionViewCell {
       #endif
     }
     let action = String(localized: actionKey, bundle: .module)
-    actionLabel.text = action
-    accessibilityLabel = [app.name, subtitleLabel.isHidden ? nil : app.subtitle, action]
-      .compactMap { $0 }
-      .filter { !$0.isEmpty }
-      .joined(separator: ", ")
-    accessibilityHint = hintKey.map { String(localized: $0, bundle: .module) }
+    return (action, hintKey.map { String(localized: $0, bundle: .module) }, available)
+  }
 
+  private func loadIcon(_ app: MoreApp, imageLoader: any MoreAppsImageLoading) {
     guard let iconURL = app.iconURL else {
       showInitial()
       return
