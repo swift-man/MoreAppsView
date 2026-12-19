@@ -63,6 +63,25 @@
 
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        refreshObservers()
+      }
+
+      override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        refreshObservers()
+      }
+
+      override func viewDidHide() {
+        super.viewDidHide()
+        schedule()
+      }
+
+      override func viewDidUnhide() {
+        super.viewDidUnhide()
+        schedule()
+      }
+
+      private func refreshObservers() {
         let center = NotificationCenter.default
         stopObserving()
         if let window {

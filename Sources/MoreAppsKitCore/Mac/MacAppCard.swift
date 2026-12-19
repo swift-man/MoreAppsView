@@ -31,7 +31,7 @@
         HStack(spacing: 12) {
           MacAppIcon(
             app: app, symbol: configuration.placeholderSystemImageName,
-            loader: loader, visible: visible && intersects
+            loader: loader, activeSession: visible && intersects ? sessionID : nil
           )
           .id(Request(url: app.iconURL, loader: ObjectIdentifier(loader)))
           .frame(width: 56, height: 56)
@@ -75,7 +75,7 @@
     let app: MoreApp
     let symbol: String
     let loader: any MoreAppsImageLoading
-    let visible: Bool
+    let activeSession: Int?
     @State private var artwork: CGImage?
     @State private var failed = false
 
@@ -92,12 +92,20 @@
           Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
         }
       }
-      .task(id: visible) {
-        guard visible, artwork == nil, let url = app.iconURL else { return }
-        let image = try? await loader.image(for: url, maximumPixelSize: 168)
-        guard !Task.isCancelled else { return }
-        artwork = image
-        failed = image == nil
+      .task(id: activeSession) {
+        guard activeSession != nil, artwork == nil, let url = app.iconURL else { return }
+        failed = false
+        do {
+          let image = try await loader.image(for: url, maximumPixelSize: 168)
+          guard !Task.isCancelled else { return }
+          artwork = image
+        } catch is CancellationError {
+          return
+        } catch let error as URLError where error.code == .cancelled {
+          return
+        } catch {
+          if !Task.isCancelled { failed = true }
+        }
       }
     }
   }

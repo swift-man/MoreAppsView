@@ -83,7 +83,9 @@ let moreAppsView = MoreAppsView(
 ## Static catalog
 
 Each app supplies a separate destination for each supported platform. The same
-metadata array can therefore be shared by iOS, tvOS and macOS hosts:
+metadata array can therefore be shared by iOS, tvOS and macOS hosts.
+The examples below use UIKit (iOS and tvOS). For a Mac banner, include a
+`.macOS` destination and use [MoreAppsView(apps:)](#macos-integration).
 
 ```swift
 import MoreAppsKit
@@ -395,7 +397,9 @@ remains visible when a focused app has no usable screenshot.
 
 `RemoteJSONMoreAppsProvider` uses Alamofire, requires HTTPS throughout redirects,
 limits catalog responses to one megabyte, validates HTTP status codes, and
-distinguishes transport/HTTP failures from JSON decoding failures:
+distinguishes transport/HTTP failures from JSON decoding failures.
+The manual load and reload calls below are for UIKit (iOS and tvOS).
+On macOS, use [MoreAppsScreen(url:)](#macos-integration) for automatic loading.
 
 ```swift
 let endpoint = URL(string: "https://example.com/more-apps.json")!

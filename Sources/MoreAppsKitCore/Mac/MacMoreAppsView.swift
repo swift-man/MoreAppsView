@@ -10,6 +10,17 @@
   import ComposableArchitecture
   import SwiftUI
 
+  private enum RowID: Hashable {
+    case category(String)
+    case other
+  }
+
+  extension MoreAppsSection {
+    fileprivate var rowID: RowID {
+      apps.first?.category.map { .category($0.id) } ?? .other
+    }
+  }
+
   /// Native macOS banner or grouped catalog, backed by the shared reducer.
   @MainActor
   public struct MoreAppsView: View {
@@ -22,7 +33,7 @@
     @State private var store: StoreOf<MoreAppsFeature>?
     @FocusState private var focus: String?
     @State private var initialTarget: String?
-    @State private var rowPosition: Int?
+    @State private var rowPosition: RowID?
     @State private var revealed = false
 
     /// Displays a horizontal strip using an injected artwork loader.
@@ -103,15 +114,14 @@
           LazyVStack(alignment: .leading, spacing: 20) {
             heading
             status(session, provider)
-            ForEach(rows.indices, id: \.self) { index in
-              let row = rows[index]
+            ForEach(rows, id: \.rowID) { row in
               VStack(alignment: .leading, spacing: 12) {
                 if let title = row.title {
                   Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 }
                 shelf(row.apps, session)
               }
-              .id(index)
+              .id(row.rowID)
             }
           }
           .scrollTargetLayout()
@@ -121,9 +131,9 @@
             guard !revealed, session.dataSessionID > 0 else { return }
             revealed = true
             guard let initialID,
-              let index = rows.firstIndex(where: { $0.apps.contains { $0.id == initialID } })
+              let row = rows.first(where: { $0.apps.contains { $0.id == initialID } })
             else { return }
-            rowPosition = index
+            rowPosition = row.rowID
             initialTarget = initialID
           }
         }

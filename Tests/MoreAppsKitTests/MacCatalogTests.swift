@@ -118,6 +118,63 @@
       #expect(reports == [false, true, false])
     }
 
+    @Test
+    func hiddenHostAndReparentingUpdateVisibility() async throws {
+      _ = NSApplication.shared
+      let frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+      let window = TestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      let host = NSView(frame: frame)
+      let other = NSView(frame: frame)
+      let probe = MacCardVisibility.Probe(frame: frame)
+      var reports: [Bool] = []
+      probe.report = { reports.append($0) }
+      host.isHidden = true
+      other.alphaValue = 0
+      host.addSubview(probe)
+      window.contentView?.addSubview(host)
+      window.contentView?.addSubview(other)
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      window.covered = false
+      try await wait(host) { !reports.isEmpty }
+      try #require(reports == [false])
+      host.isHidden = false
+      try await wait(host) { reports.last == true }
+      host.isHidden = true
+      try await wait(host) { reports.last == false }
+      other.addSubview(probe)
+      other.alphaValue = 1
+      try await wait(other) { reports.last == true }
+      other.alphaValue = 0
+      try await wait(other) { reports.last == false }
+      #expect(reports == [false, true, false, true, false])
+    }
+
+    @Test
+    func failedIconRetriesInNewSession() async throws {
+      _ = NSApplication.shared
+      let loader = Loader()
+      let url = try #require(URL(string: "https://example.invalid/icon.png"))
+      func banner(_ order: Int) -> MoreAppsView {
+        let app = MoreApp(
+          id: "desktop", bundleIdentifier: "sample.desktop", name: "Desktop", iconURL: url,
+          destinations: [.init(platform: .macOS, appStoreURL: TestFixtures.iOSStoreURL)], sortOrder: order)
+        return MoreAppsView(apps: [app], imageLoader: loader)
+      }
+      let view = NSHostingView(rootView: banner(1))
+      let window = TestWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 520, height: 220),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      window.covered = false
+      try await wait(view) { !loader.requests.isEmpty }
+      view.rootView = banner(2)
+      try await wait(view) { loader.requests.count >= 2 }
+      #expect(loader.requests == [url, url])
+    }
+
     private final class Loader: MoreAppsImageLoading {
       var requests = [URL]()
       func image(for url: URL) async throws -> CGImage {
