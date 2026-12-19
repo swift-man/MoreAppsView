@@ -2,14 +2,21 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Call `MoreAppsView.refreshImpressions()` after adding Core Animation effects
+  directly to refresh visible-card tracking.
+- Add tvOS regression tests for focused card resizing, light and dark
+  appearances, and changes to Reduce Motion while a card is focused.
+
 ### Changed
 
 - Stop observing host visibility after all displayed apps have recorded an
   impression. Avoid reapplying tvOS focus styling during layout.
-
 - Scroll vertically within constrained heights and limit impressions to visible
   cards in active scenes, including overlapping fades and paused layer seeks.
-  Use `refreshImpressions()` after registering Core Animation effects directly.
 - tvOS defaults: card width 420 → 600 pt, spacing 12 → 32 pt, and Reduce
   Motion focus scale 1.02 → 1.0.
 - iOS defaults: icon size 64 → 56 pt and standard compact/regular card
