@@ -8,10 +8,14 @@
 
 import Foundation
 
-package struct MoreAppsCategory: Codable, Hashable, Sendable {
-  package let id: String
-  let title: [String: String]
-  let sortOrder: Int
+/// Resolved catalog metadata preserved when encoding an individual app.
+public struct MoreAppsCategory: Codable, Hashable, Sendable {
+  /// Stable category identifier.
+  public let id: String
+  /// Display names keyed by language tag.
+  public let title: [String: String]
+  /// Ascending section priority.
+  public let sortOrder: Int
 
   func label(preferences: [String]) -> String {
     let labels = title.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

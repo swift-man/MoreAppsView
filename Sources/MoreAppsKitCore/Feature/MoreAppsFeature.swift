@@ -17,6 +17,7 @@ struct MoreAppsFeature: Reducer {
     var sourceApps: [MoreApp] = []
     var apps: [MoreApp] = []
     var isLoading = false
+    var lastLoadFailed = false
     var maximumNumberOfItems: Int?
     var allowedCustomDeepLinkSchemes: Set<String>
     var selectionBehavior: MoreAppsSelectionBehavior
@@ -100,6 +101,7 @@ struct MoreAppsFeature: Reducer {
     Reduce { state, action in
       switch action {
       case .setApps(let apps):
+        state.lastLoadFailed = false
         state.isLoading = false
         state.activeLoadID = nil
         apply(apps, to: &state)
@@ -141,6 +143,7 @@ struct MoreAppsFeature: Reducer {
         return .cancel(id: CancelID.presentation)
 
       case .load(let provider):
+        state.lastLoadFailed = false
         state.isLoading = true
         state.nextLoadID += 1
         let loadID = state.nextLoadID
@@ -166,6 +169,7 @@ struct MoreAppsFeature: Reducer {
 
       case .loadSucceeded(let id, let apps):
         guard state.activeLoadID == id else { return .none }
+        state.lastLoadFailed = false
         state.isLoading = false
         state.activeLoadID = nil
         apply(apps, to: &state)
@@ -173,6 +177,7 @@ struct MoreAppsFeature: Reducer {
 
       case .loadFailed(let id, let message):
         guard state.activeLoadID == id else { return .none }
+        state.lastLoadFailed = true
         state.isLoading = false
         state.activeLoadID = nil
         enqueue(.loadingFailed(message: message), in: &state)

@@ -17,14 +17,18 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
   private let configuration: MoreAppsConfiguration
   private let provider: MoreAppsProviderClient
   private let viewport = UIScrollView()
+  // Keep title backdrop constraints off the scroll view's content layout guide.
+  private let content = UIView()
   private let background: MoreAppsFocusedBackgroundView
   private let status = MoreAppsScreenStatus()
   private let heading = MoreAppsTitleLabel()
   private var shelves: [MoreAppsShelf] = []
+  private var trackedRows = Set<Int>()
   private var labels: [MoreAppsTitleLabel] = []
   private var session = 0
   private var pendingID: String?
   private var started = false
+  private var needsInitialFocus = false
   private weak var activeShelf: MoreAppsShelf?
   private var delivery: Task<Void, Never>?
 
@@ -67,6 +71,7 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
       backgroundColor = .systemBackground
     #endif
     addSubview(viewport)
+    viewport.addSubview(content)
     viewport.delegate = self
     viewport.contentInsetAdjustmentBehavior = .never
     heading.text = configuration.title ?? String(localized: "more_apps_title", bundle: .module)
@@ -120,14 +125,20 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
   private func render() {
     scheduleDelivery()
     let loading = store.isLoading
+    let previouslyHidden = viewport.isHidden
+    let retryHidden = status.retry.isHidden
     if session != store.dataSessionID {
       session = store.dataSessionID
       buildRows(MoreAppsSection.grouped(store.apps))
     }
-    status.update(loading: loading || !started, empty: session > 0)
+    status.update(loading: loading || !started, empty: !store.lastLoadFailed)
     status.isHidden = !shelves.isEmpty
     viewport.isHidden = shelves.isEmpty
     #if os(tvOS)
+      if !loading && (previouslyHidden != viewport.isHidden || retryHidden != status.retry.isHidden) {
+        needsInitialFocus = true
+        setNeedsLayout()
+      }
       background.display(
         appID: store.focusedAppID, imageURL: store.focusedBackgroundImageURL,
         requestRevision: session)
@@ -142,32 +153,34 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
     #if os(tvOS)
       label.showsBackdrop = true
     #endif
-    viewport.addSubview(label)
+    content.addSubview(label)
   }
 
   private func buildRows(_ sections: [MoreAppsSection]) {
+    trackedRows.removeAll()
     shelves.forEach { $0.removeFromSuperview() }
     labels.forEach { $0.removeFromSuperview() }
     labels.removeAll()
-    shelves = sections.map { section in
+    shelves = sections.enumerated().map { index, section in
       let label = MoreAppsTitleLabel()
       label.text = section.title
       label.isHidden = section.title == nil
       addHeading(label, style: .title2)
       labels.append(label)
       let shelf = MoreAppsShelf(section: section, store: store, configuration: configuration, loader: loader)
+      shelf.onDrag = { [weak self] in self?.activeShelf?.clearEmphasis() }
       shelf.onFocus = { [weak self, weak shelf] id in
         guard let self, let shelf else { return }
         self.activeShelf = shelf
         self.pendingID = nil
         self.store.send(.focusChanged(appID: id))
         #if os(tvOS)
-          self.viewport.scrollRectToVisible(shelf.frame, animated: !UIAccessibility.isReduceMotionEnabled)
+          self.revealRow(index, animated: !UIAccessibility.isReduceMotionEnabled)
         #else
           self.shelves.forEach { $0.clearEmphasis() }
         #endif
       }
-      viewport.addSubview(shelf)
+      content.addSubview(shelf)
       return shelf
     }
     if let id = pendingID {
@@ -181,7 +194,7 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
   /// Prefers the last focused row when returning from another app.
   public override var preferredFocusEnvironments: [any UIFocusEnvironment] {
     if !status.isHidden && !status.retry.isHidden { return [status.retry] }
-    if let activeShelf { return [activeShelf] }
+    if let preferred = activeShelf ?? shelves.first { return [preferred] }
     return super.preferredFocusEnvironments
   }
 
@@ -211,20 +224,60 @@ public final class MoreAppsScreenView: UIView, UIScrollViewDelegate {
       shelf.frame = CGRect(x: 0, y: y, width: width, height: height)
       y += height + 20
     }
-    viewport.contentSize = CGSize(width: width, height: y)
+    content.frame = CGRect(x: 0, y: 0, width: width, height: y)
+    viewport.contentSize = content.bounds.size
+    defer {
+      updateVisibleRows()
+      #if os(tvOS)
+        if needsInitialFocus && window != nil {
+          needsInitialFocus = false
+          setNeedsFocusUpdate()
+          updateFocusIfNeeded()
+        }
+      #endif
+    }
     guard window != nil, let id = pendingID, let shelf = activeShelf, let index = shelves.firstIndex(of: shelf) else {
       return
     }
     pendingID = nil
-    let label = labels[index]
-    let top = label.isHidden ? shelf.frame.minY : label.frame.minY
-    let rect = CGRect(x: 0, y: top, width: width, height: shelf.frame.maxY - top)
-    viewport.scrollRectToVisible(rect.height <= safe.height ? rect : shelf.frame, animated: false)
+    revealRow(index, animated: false)
     shelf.reveal(id)
-    #if os(tvOS)
-      setNeedsFocusUpdate()
-      updateFocusIfNeeded()
-    #endif
+  }
+
+  private func revealRow(_ index: Int, animated: Bool) {
+    let shelf = shelves[index]
+    let label = labels[index]
+    var rect = shelf.frame
+    if !label.isHidden && rect.maxY - label.frame.minY <= viewport.bounds.height {
+      rect = rect.union(label.frame)
+    }
+    if index == 0 && rect.maxY <= viewport.bounds.height {
+      rect = CGRect(x: 0, y: 0, width: viewport.bounds.width, height: rect.maxY)
+    }
+    viewport.scrollRectToVisible(rect, animated: animated)
+  }
+
+  /// Only rows intersecting the vertical viewport need host visibility observers.
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    updateVisibleRows()
+  }
+
+  private func updateVisibleRows() {
+    let rect = viewport.bounds
+    var lower = 0
+    var upper = shelves.count
+    while lower < upper {
+      let mid = (lower + upper) / 2
+      if shelves[mid].frame.maxY <= rect.minY { lower = mid + 1 } else { upper = mid }
+    }
+    var visible = Set<Int>()
+    while lower < shelves.count, shelves[lower].frame.minY < rect.maxY {
+      visible.insert(lower)
+      lower += 1
+    }
+    for i in trackedRows.subtracting(visible) { shelves[i].trackViewport(false) }
+    for i in visible.subtracting(trackedRows) { shelves[i].trackViewport(true) }
+    trackedRows = visible
   }
 
   /// Clears the initial iOS accent when the user starts exploring other rows.

@@ -346,6 +346,10 @@ categories disappear. Unknown or absent IDs collect in a final Other row.
 An ungrouped array still produces one row without a category heading.
 The original banner views remain single rows.
 
+The provider resolves each version 1 reference into read-only `MoreApp.category`
+metadata. Encoding the returned apps as an array preserves that metadata inline
+for reuse with a static provider. Apps without a category omit the field.
+
 Screen URL initializers fetch on first attachment and atomically cache the
 last successfully decoded public response per URL in the app's Caches directory.
 On fetch or decoding failure they try that response, which can be stale or

@@ -1151,6 +1151,7 @@ struct MoreAppsFeatureTests {
     }) {
       $0.isLoading = false
       $0.activeLoadID = nil
+      $0.lastLoadFailed = true
       $0.nextEventID = 1
       $0.pendingEvents = [
         .init(id: 1, event: .loadingFailed(message: "Offline"))
@@ -1220,6 +1221,7 @@ struct MoreAppsFeatureTests {
     }) {
       $0.isLoading = false
       $0.activeLoadID = nil
+      $0.lastLoadFailed = true
       $0.nextEventID = 1
       $0.pendingEvents = [
         .init(id: 1, event: .loadingFailed(message: message))

@@ -39,6 +39,10 @@ struct MoreAppsCatalogTests {
     ]
     let data = try JSONSerialization.data(withJSONObject: document)
     let catalog = try JSONDecoder().decode(MoreAppsCatalog.self, from: data)
+    let encoded = try JSONEncoder().encode(catalog.apps)
+    let decoded = try JSONDecoder().decode([MoreApp].self, from: encoded)
+    #expect(decoded == catalog.apps)
+    #expect(decoded.first?.category?.id == "space")
     let filtered = MoreAppsFilter.filtered(catalog.apps, for: .iOS, excluding: nil)
     let rows = MoreAppsSection.grouped(filtered, preferences: ["ko-KR"])
     #expect(rows.map { $0.apps.map(\.id) } == [["last", "second", "first"], ["other"], ["unknown"]])
@@ -78,5 +82,12 @@ struct MoreAppsCatalogTests {
     #expect(await cache.read(url, limit: 2) == data)
     #expect(await cache.read(url, limit: 1) == nil)
     #expect(await cache.read(url.appending(path: "b"), limit: 5) == nil)
+
+    let earlier = await cache.begin(url)
+    let failed = await cache.begin(url)
+    await cache.finish(url, revision: failed, data: nil)
+    let replacement = Data("new".utf8)
+    await cache.finish(url, revision: earlier, data: replacement)
+    #expect(await cache.read(url, limit: 3) == replacement)
   }
 }

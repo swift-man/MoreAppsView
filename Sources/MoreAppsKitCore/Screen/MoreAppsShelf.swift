@@ -15,12 +15,13 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
   private let flow = UICollectionViewFlowLayout()
   private let store: StoreOf<MoreAppsFeature>
   private var source: UICollectionViewDiffableDataSource<Int, String>!
-  private lazy var tracker = MoreAppsImpressionTracker(
-    row: self, collectionView: self, store: store
-  ) { [weak self] in self?.source.itemIdentifier(for: $0) }
+  private var tracker: MoreAppsImpressionTracker?
+  private let appsInRow: [MoreApp]
+  var tracksViewport: Bool { tracker != nil }
   private let configuration: MoreAppsConfiguration
   private var emphasizedID: String?
   var onFocus: ((String) -> Void)?
+  var onDrag: (() -> Void)?
   var preferredID: String?
 
   init(
@@ -28,6 +29,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
     configuration: MoreAppsConfiguration, loader: any MoreAppsImageLoading
   ) {
     self.store = store
+    appsInRow = section.apps
     self.configuration = configuration
     flow.scrollDirection = .horizontal
     flow.minimumLineSpacing = configuration.cardSpacing
@@ -51,7 +53,6 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
     snapshot.appendSections([0])
     snapshot.appendItems(section.apps.map(\.id))
     source.applySnapshotUsingReloadData(snapshot)
-    tracker.update(apps: section.apps, sessionID: store.dataSessionID)
   }
 
   @available(*, unavailable)
@@ -59,7 +60,20 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    tracker.hostChanged()
+    tracker?.hostChanged()
+  }
+
+  func trackViewport(_ enabled: Bool) {
+    guard enabled != tracksViewport else { return }
+    guard enabled else {
+      tracker?.stop()
+      tracker = nil
+      return
+    }
+    tracker = MoreAppsImpressionTracker(row: self, collectionView: self, store: store) {
+      [weak self] in self?.source.itemIdentifier(for: $0)
+    }
+    tracker?.update(apps: appsInRow, sessionID: store.dataSessionID)
   }
 
   func measure(width: CGFloat, traits: UITraitCollection) -> CGFloat {
@@ -89,7 +103,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
       emphasizedID = id
       if let cell = cellForItem(at: path) { decorate(cell, id: id) }
     #endif
-    tracker.schedule()
+    tracker?.schedule()
   }
 
   private func decorate(_ cell: UICollectionViewCell, id: String) {
@@ -110,15 +124,18 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
     if let path = source.indexPath(for: id), let cell = cellForItem(at: path) { decorate(cell, id: id) }
   }
 
-  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { clearEmphasis() }
-  func scrollViewDidScroll(_ scrollView: UIScrollView) { tracker.viewportChanged() }
+  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { onDrag?() }
+  func scrollViewDidScroll(_ scrollView: UIScrollView) { tracker?.viewportChanged() }
   func collectionView(
     _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
     forItemAt indexPath: IndexPath
-  ) { tracker.schedule() }
+  ) { tracker?.schedule() }
 
   func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
     deselectItem(at: indexPath, animated: false)
+    #if os(iOS)
+      guard !DefaultMoreAppsPresenter.isCovered(self) else { return }
+    #endif
     guard let id = source.itemIdentifier(for: indexPath) else { return }
     onFocus?(id)
     store.send(.selected(appID: id))
