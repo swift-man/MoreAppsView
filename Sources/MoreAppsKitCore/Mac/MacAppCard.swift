@@ -43,9 +43,16 @@
             if configuration.showsSubtitle, let subtitle = app.subtitle {
               Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
             }
+            Text(verbatim: caption.action)
+              .font(.footnote)
+              .foregroundStyle(caption.available ? Color.accentColor : Color.secondary)
+              .lineLimit(2)
+              .accessibilityHidden(true)
           }
           Spacer(minLength: 0)
-          Image(systemName: "arrow.up.right").foregroundStyle(.secondary).accessibilityHidden(true)
+          if caption.available {
+            Image(systemName: "arrow.up.right").foregroundStyle(.secondary).accessibilityHidden(true)
+          }
         }
         .padding(14)
         .frame(width: 304, alignment: .leading)

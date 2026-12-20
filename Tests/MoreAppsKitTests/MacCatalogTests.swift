@@ -162,8 +162,8 @@
       #expect(reports == [false, true, false])
     }
 
-    @Test
-    func hiddenHostAndReparentingUpdateVisibility() async throws {
+    @Test(arguments: [false, true])
+    func hiddenHostAndReparentingUpdateVisibility(moveAncestor: Bool) async throws {
       _ = NSApplication.shared
       let frame = NSRect(x: 0, y: 0, width: 300, height: 120)
       let window = TestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -174,7 +174,9 @@
       probe.report = { reports.append($0) }
       host.isHidden = true
       other.alphaValue = 0
-      host.addSubview(probe)
+      let movedView = moveAncestor ? NSView(frame: frame) : probe
+      if moveAncestor { movedView.addSubview(probe) }
+      host.addSubview(movedView)
       window.contentView?.addSubview(host)
       window.contentView?.addSubview(other)
       defer { window.orderOut(nil); window.contentView = nil }
@@ -186,11 +188,11 @@
       try await wait(host) { reports.last == true }
       host.isHidden = true
       try await wait(host) { reports.last == false }
-      other.addSubview(probe)
+      other.addSubview(movedView)
       other.alphaValue = 1
-      try await wait(other) { reports.last == true }
+      try await wait(other, layout: false) { reports.last == true }
       other.alphaValue = 0
-      try await wait(other) { reports.last == false }
+      try await wait(other, layout: false) { reports.last == false }
       #expect(reports == [false, true, false, true, false])
     }
 
