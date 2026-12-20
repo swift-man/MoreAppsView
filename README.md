@@ -360,6 +360,9 @@ trusted by the host. Selecting a card tries its eligible deep link, then the
 iOS StoreKit overlay (external fallback) or the external store on tvOS and macOS.
 There is no detail screen. The initial ID scrolls into view once; iOS outlines
 the card, while tvOS prefers it for focus and follows focus with artwork.
+On macOS, the screen scrolls to the card and requests keyboard focus.
+If neither destination is allowed, the card remains disabled: it can scroll
+into view, but keyboard focus is not guaranteed.
 Missing or filtered IDs leave the default position unchanged. Keep the same
 screen instance to preserve positions. Changing SwiftUI input values other
 than the event callback creates a new screen.
@@ -459,7 +462,9 @@ when the filtered result is empty.
 In direct-open mode, the TCA reducer:
 
 1. Validates the platform's `deepLinkURL` against the host's policy.
-2. Calls `UIApplication.shared.open` for an allowed deep link, if present.
+2. Asks the opener to handle an allowed deep link, if present. The default
+   opener uses `UIApplication.shared.open` on iOS and tvOS and
+   `NSWorkspace.shared.open` on macOS.
 3. Stops when the completion result is `true`.
 4. Opens `appStoreURL` when the deep link is absent, rejected, or reports failure.
 5. Emits the matching `openedApp`, `openedAppStore`, or `failedToOpen` event.
@@ -596,10 +601,15 @@ not require a presenter.
   SwiftUI views without coupling them to Alamofire.
 - `MoreAppsKitNetworking`: the optional Alamofire-backed product containing remote
   catalog and artwork implementations.
-- `MoreAppsFocusedBackgroundView`: optional host-owned full-screen focus artwork.
-- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`,
-  `refreshImpressions()`, and focus-background synchronization.
-- `MoreAppsSwiftUIView`: SwiftUI adapter around `MoreAppsView`.
+- `MoreAppsScreen`: full-screen SwiftUI catalog on iOS, tvOS and macOS.
+- `MoreAppsScreenView`: UIKit catalog on iOS and tvOS.
+- `MoreAppsFocusedBackgroundView`: UIKit view available on iOS and tvOS for
+  displaying the focused tvOS card's background artwork.
+- `MoreAppsView`: UIKit banner on iOS and tvOS with `setApps`, `load`, `reload`,
+  `onEvent` and `refreshImpressions()`. On macOS, use the native SwiftUI banner
+  `MoreAppsView(apps:)` instead of the UIKit methods.
+- `MoreAppsSwiftUIView`: SwiftUI adapter on iOS and tvOS, and a type alias
+  for `MoreAppsView` on macOS.
 
 Every public declaration includes DocC documentation in source. Internal reducers,
 cells, event envelopes, and caches remain implementation details.
@@ -616,7 +626,7 @@ caller but are not cached.
 | `Models` | Codable metadata, platform destinations, events, pure filtering |
 | `Data` | Provider protocol/client and static provider |
 | `MoreAppsKitNetworking/Data` | Alamofire remote JSON provider and response validation |
-| `Navigation` | URL-opening protocol, live `UIApplication` implementation, dependency key |
+| `Navigation` | URL-opening protocol, `UIApplication` and `NSWorkspace` implementations, dependency key |
 | `Presentation` | iOS StoreKit overlay and presenter dependency key |
 | `Feature` | TCA state, actions, effects, host environment dependency |
 | `ImageLoading` | Core image-loading protocol; Alamofire implementation is in `MoreAppsKitNetworking` |
