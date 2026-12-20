@@ -29,10 +29,16 @@ public extension MoreAppsScreenView {
   /// Pass a stable app ID to reveal it once when the screen opens.
   convenience init(url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = []) {
     self.init(
-      provider: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: url)),
+      catalog: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: url)),
+      focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
+  }
+
+  fileprivate convenience init(catalog: any MoreAppsProviding, focusedAppID: String?, schemes: Set<String>) {
+    self.init(
+      provider: catalog,
       focusedAppID: focusedAppID,
       configuration: MoreAppsConfiguration(
-        allowedCustomDeepLinkSchemes: allowedCustomDeepLinkSchemes, selectionBehavior: .platformPresentation),
+        allowedCustomDeepLinkSchemes: schemes, selectionBehavior: .platformPresentation),
       imageLoader: MoreAppsImageLoader.shared, opener: DefaultMoreAppsOpener.shared)
   }
 }
@@ -47,6 +53,7 @@ public struct MoreAppsScreen: View {
   }
 
   private let input: Input
+  private let makeProvider: (URL) -> any MoreAppsProviding
   private let onEvent: ((MoreAppsEvent) -> Void)?
 
   /// Creates a screen. Changing the URL, initial target or trusted schemes starts a new session.
@@ -54,23 +61,33 @@ public struct MoreAppsScreen: View {
     url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = [],
     onEvent: ((MoreAppsEvent) -> Void)? = nil
   ) {
+    self.init(
+      url: url, focusedAppID: focusedAppID, allowedCustomDeepLinkSchemes: allowedCustomDeepLinkSchemes,
+      onEvent: onEvent, makeProvider: { ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: $0)) })
+  }
+
+  init(
+    url: URL, focusedAppID: String?, allowedCustomDeepLinkSchemes: Set<String> = [],
+    onEvent: ((MoreAppsEvent) -> Void)? = nil, makeProvider: @escaping (URL) -> any MoreAppsProviding
+  ) {
+    self.makeProvider = makeProvider
     input = Input(url: url, focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
     self.onEvent = onEvent
   }
 
   /// The catalog fills the proposed viewport and owns its scrolling.
   public var body: some View {
-    Host(input: input, onEvent: onEvent).id(input)
+    Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input)
   }
 
   private struct Host: UIViewRepresentable {
     let input: Input
     let onEvent: ((MoreAppsEvent) -> Void)?
+    let makeProvider: (URL) -> any MoreAppsProviding
 
     func makeUIView(context: Context) -> MoreAppsScreenView {
       let view = MoreAppsScreenView(
-        url: input.url, focusedAppID: input.focusedAppID,
-        allowedCustomDeepLinkSchemes: input.schemes)
+        catalog: makeProvider(input.url), focusedAppID: input.focusedAppID, schemes: input.schemes)
       view.onEvent = onEvent
       return view
     }
