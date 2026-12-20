@@ -43,8 +43,14 @@ import MoreAppsKit
 ```
 
 `MoreAppsKit` is the compatibility umbrella product. It includes the core UI and
-the Alamofire-backed networking implementations, so existing integrations keep
-their source and runtime behavior. Projects that do not need remote JSON or
+the Alamofire-backed networking implementations. Existing integrations can
+keep importing `MoreAppsKit`.
+
+**Upgrading from an iOS/tvOS-only release:** `MoreAppsPlatform` now includes
+`.macOS`. If a `switch` handles only `.iOS` and `.tvOS` without a default
+branch, add `case .macOS:` even when building only for iOS or tvOS.
+
+Projects that do not need remote JSON or
 remote artwork can add only `MoreAppsKitCore`; projects that provide their own
 UI host can add `MoreAppsKitCore` and opt into `MoreAppsKitNetworking` separately.
 The core product has no Alamofire dependency. The package resolves compatible
