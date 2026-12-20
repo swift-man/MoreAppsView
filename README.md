@@ -371,7 +371,9 @@ If neither destination is allowed, the card remains disabled: it can scroll
 into view, but keyboard focus is not guaranteed.
 Missing or filtered IDs leave the default position unchanged. Keep the same
 screen instance to preserve positions. Changing SwiftUI input values other
-than the event callback creates a new screen.
+than the event callback creates a new screen. In particular, changing only
+`focusedAppID` starts a new catalog load and reveals the new target once.
+Updating only `onEvent` preserves the current load, scroll position and session.
 
 Serve [catalog.json](Samples/RemoteJSON/catalog.json) over HTTPS. The version 1
 object contains `categories` and `apps`. Each category has a unique nonempty
