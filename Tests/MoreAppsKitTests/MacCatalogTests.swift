@@ -119,6 +119,50 @@
     }
 
     @Test
+    func destinationCaptionMatchesAllowedRoutes() throws {
+      let allowed = MoreAppsConfiguration(allowedCustomDeepLinkSchemes: ["sample"])
+      let both = TestFixtures.app(platforms: [.macOS])
+      let invalid = try #require(URL(string: "https://example.invalid/app"))
+      let noStore = TestFixtures.app(platforms: [.macOS], appStoreURL: invalid)
+      let storeOnly = MoreAppsCardCaption.resolve(for: both, configuration: .default)
+      let fallback = MoreAppsCardCaption.resolve(for: both, configuration: allowed)
+      let appOnly = MoreAppsCardCaption.resolve(for: noStore, configuration: allowed)
+      let unavailable = MoreAppsCardCaption.resolve(for: noStore, configuration: .default)
+      #expect(storeOnly.available && fallback.available && appOnly.available)
+      #expect(storeOnly.action != fallback.action)
+      #expect(fallback.action == appOnly.action)
+      #expect(Set([storeOnly.hint, fallback.hint, appOnly.hint].compactMap { $0 }).count == 3)
+      #expect(!unavailable.available)
+      #expect(unavailable.hint == nil)
+    }
+
+    @Test
+    func movingAncestorRechecksVisibilityWithoutLayout() async throws {
+      _ = NSApplication.shared
+      let frame = NSRect(x: 0, y: 0, width: 300, height: 120)
+      let window = TestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+      let clip = NSView(frame: frame)
+      clip.clipsToBounds = true
+      let host = NSView(frame: frame.offsetBy(dx: 400, dy: 0))
+      let probe = MacCardVisibility.Probe(frame: frame)
+      var reports: [Bool] = []
+      probe.report = { reports.append($0) }
+      host.addSubview(probe)
+      clip.addSubview(host)
+      window.contentView = clip
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      window.covered = false
+      try await wait(clip) { !reports.isEmpty }
+      try #require(reports == [false])
+      host.setFrameOrigin(.zero)
+      try await wait(clip, layout: false) { reports.last == true }
+      clip.setBoundsOrigin(NSPoint(x: 400, y: 0))
+      try await wait(clip, layout: false) { reports.last == false }
+      #expect(reports == [false, true, false])
+    }
+
+    @Test
     func hiddenHostAndReparentingUpdateVisibility() async throws {
       _ = NSApplication.shared
       let frame = NSRect(x: 0, y: 0, width: 300, height: 120)
@@ -227,11 +271,11 @@
       #expect(events.filter { $0 == .impression(appID: "app-99") }.count == 1)
     }
 
-    private func wait(_ view: NSView, until ready: () -> Bool) async throws {
+    private func wait(_ view: NSView, layout: Bool = true, until ready: () -> Bool) async throws {
       let deadline = ContinuousClock.now.advanced(by: .seconds(10))
       while !ready() {
         guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
-        view.layoutSubtreeIfNeeded()
+        if layout { view.layoutSubtreeIfNeeded() }
         try await Task.sleep(for: .milliseconds(20))
       }
     }

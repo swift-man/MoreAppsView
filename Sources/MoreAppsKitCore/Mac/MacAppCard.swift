@@ -27,6 +27,7 @@
     @State private var hovered = false
 
     var body: some View {
+      let caption = MoreAppsCardCaption.resolve(for: app, configuration: configuration)
       Button(action: select) {
         HStack(spacing: 12) {
           MacAppIcon(
@@ -56,7 +57,9 @@
       }
       .buttonStyle(.plain)
       .onHover { hovered = $0 }
-      .accessibilityHint(Text("more_apps_open_hint", bundle: .module))
+      .disabled(!caption.available)
+      .accessibilityValue(Text(verbatim: caption.action))
+      .accessibilityHint(Text(verbatim: caption.hint ?? ""))
       .background {
         MacCardVisibility(session: sessionID) { shown in
           visible = shown

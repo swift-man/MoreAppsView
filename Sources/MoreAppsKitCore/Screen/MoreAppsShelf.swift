@@ -125,7 +125,7 @@ final class MoreAppsShelf: UICollectionView, UICollectionViewDelegate {
       if configuration.showsSubtitle, let subtitle = app.subtitle, !subtitle.isEmpty {
         text += height(subtitle, .subheadline, lines: stacked ? 3 : 2) + MoreAppsCardMetrics.textSpacing
       }
-      let caption = MoreAppCardCell.caption(for: app, configuration: configuration)
+      let caption = MoreAppsCardCaption.resolve(for: app, configuration: configuration)
       text += height(caption.action, .footnote, lines: 0) + MoreAppsCardMetrics.subtitleToActionSpacing
       tallest = max(tallest, text)
     }

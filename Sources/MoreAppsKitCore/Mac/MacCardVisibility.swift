@@ -91,10 +91,11 @@
           var ancestor: NSView? = self
           while let view = ancestor {
             observeAlpha(view, \.alphaValue)
-            if let clip = view as? NSClipView {
-              center.addObserver(
-                self, selector: #selector(schedule), name: NSView.boundsDidChangeNotification, object: clip)
-            }
+            // Moving a host inside a clipping ancestor need not trigger layout.
+            center.addObserver(
+              self, selector: #selector(schedule), name: NSView.frameDidChangeNotification, object: view)
+            center.addObserver(
+              self, selector: #selector(schedule), name: NSView.boundsDidChangeNotification, object: view)
             ancestor = view.superview
           }
         }
