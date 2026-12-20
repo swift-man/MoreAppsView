@@ -66,7 +66,7 @@
       .onHover { hovered = $0 }
       .disabled(!caption.available)
       .accessibilityValue(Text(verbatim: caption.action))
-      .accessibilityHint(Text(verbatim: caption.hint ?? ""))
+      .accessibilityHint(Text(verbatim: caption.hint ?? ""), isEnabled: caption.hint != nil)
       .background {
         MacCardVisibility(session: sessionID) { shown in
           visible = shown

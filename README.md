@@ -496,7 +496,17 @@ current storefront, or the app was installed.
 
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
 events. An impression requires the card to intersect the window and every
-clipping ancestor, including host scroll views. Scene-backed windows only
+clipping ancestor, including host scroll views. An impression is emitted at
+most once per app in a data session, even when a card leaves the screen and
+reappears. Replacing the app list or successfully loading a provider begins
+a new session. A failed load preserves it.
+
+On macOS, cards keep observing visibility while attached to a window, even
+after recording an impression. The same visibility state controls icon loading.
+
+On iOS and tvOS, UIKit stops observing a row's hosts once all its apps have
+recorded an impression. Observation resumes when a new session or a higher
+item limit introduces unseen cards. Scene-backed windows only
 count impressions while foreground-active and recheck on scene activation.
 Visibility is rechecked when
 the row or an ancestor moves, transforms, changes its clipping or hidden state,
@@ -528,11 +538,6 @@ an impression. Previously recorded impressions are preserved. A one-time
 follow-up also checks paused layers after their presentation updates.
 Call the same method if a container moves between scroll views without a
 layout pass, so the row can reconnect to its new ancestors.
-An impression is emitted at most once per app in a data session, even when
-the same cell scrolls off screen and reappears. Calling `setApps` or successfully
-loading a provider begins a new impression session. A failed load preserves it.
-Host observation stops once all listed apps have recorded an impression and
-resumes when a new session or a higher item limit introduces unseen cards.
 
 The callback is purely local. MoreAppsKit includes no analytics SDK, persists no
 events to disk, collects no user data, and sends no analytics traffic. It retains
