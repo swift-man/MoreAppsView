@@ -661,13 +661,14 @@ xcodebuild -scheme MoreAppsKit -destination 'generic/platform=tvOS' build
 swift test  # macOS
 ```
 
-Run the Swift Testing suites on installed iOS 26 and tvOS 26 simulators:
+Run the Swift Testing suites with the package scheme. Replace the simulator
+names and OS versions below with an installed pair if needed:
 
 ```sh
-xcodebuild -scheme MoreAppsKit \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test
-xcodebuild -scheme MoreAppsKit \
-  -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=latest' test
+xcodebuild -scheme MoreAppsKit-Package \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' test
+xcodebuild -scheme MoreAppsKit-Package \
+  -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=26.5' test
 ```
 
 The test target imports `Testing` and uses `@Suite`, `@Test`, and `#expect`; it
