@@ -273,9 +273,10 @@ struct MoreAppsImageLoaderTests {
   @Test
   func testLargePixelImageIsDownsampledBeforeCaching() async throws {
     defer { ImageMockURLProtocol.handler = nil }
-    let context = try #require(CGContext(
-      data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 4096,
-      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let context = try #require(
+      CGContext(
+        data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 4096,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     let buffer = NSMutableData()
     let destination = try #require(CGImageDestinationCreateWithData(buffer, "public.png" as CFString, 1, nil))
     CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
