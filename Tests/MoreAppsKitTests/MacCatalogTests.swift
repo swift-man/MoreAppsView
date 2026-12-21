@@ -238,7 +238,7 @@
         RetryButton(configuration: configuration)
       }
 
-      private struct RetryButton: NSViewRepresentable {
+      struct RetryButton: NSViewRepresentable {
         let configuration: PrimitiveButtonStyleConfiguration
 
         final class Button: NSButton {
@@ -288,8 +288,8 @@
       view.rootView = screen(replacement, id: 1) { updated.append($0) }
       view.layoutSubtreeIfNeeded()
       // The failed, empty catalog has exactly one action: Retry.
-      func button(in element: NSView) -> NSButton? {
-        if let button = element as? NSButton { return button }
+      func button(in element: NSView) -> RetryStyle.RetryButton.Button? {
+        if let button = element as? RetryStyle.RetryButton.Button { return button }
         for child in element.subviews {
           if let match = button(in: child) { return match }
         }
@@ -297,7 +297,7 @@
       }
       try await wait(view) { button(in: view) != nil }
       let retry = try #require(button(in: view))
-      retry.performClick(nil)
+      try #require(retry.sendAction(retry.action, to: retry.target))
       try await wait(view) { !updated.isEmpty }
       #expect(updated == [.impression(appID: "recovered")])
       #expect(initial == [failure])
