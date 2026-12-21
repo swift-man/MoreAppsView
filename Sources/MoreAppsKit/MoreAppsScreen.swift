@@ -10,8 +10,10 @@ import MoreAppsKitCore
 import MoreAppsNetworking
 import SwiftUI
 
-struct ScreenProvider: ScreenCatalogProviding {
+actor ScreenProvider: ScreenCatalogProviding {
   private let makeRemote: @Sendable () -> RemoteJSONMoreAppsProvider
+  // Initialize once before the first suspension, even for concurrent loads.
+  private lazy var remote = makeRemote()
 
   // Defer Alamofire session creation until a load actually starts.
   init(remote: @autoclosure @escaping @Sendable () -> RemoteJSONMoreAppsProvider) {
@@ -23,7 +25,8 @@ struct ScreenProvider: ScreenCatalogProviding {
   }
 
   func screenCatalog() async throws -> ScreenCatalog {
-    try await makeRemote().screenCatalog()
+    try Task.checkCancellation()
+    return try await remote.screenCatalog()
   }
 }
 
