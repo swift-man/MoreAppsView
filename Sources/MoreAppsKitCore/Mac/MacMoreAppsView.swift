@@ -51,6 +51,7 @@
       self.onEvent = onEvent
     }
 
+    /// Retains the initial provider for retries. Change the view identity to replace it.
     package init(
       provider: any MoreAppsProviding, focusedAppID: String?, configuration: MoreAppsConfiguration,
       imageLoader: any MoreAppsImageLoading, onEvent: ((MoreAppsEvent) -> Void)?

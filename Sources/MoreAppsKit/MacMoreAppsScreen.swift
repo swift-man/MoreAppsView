@@ -34,8 +34,10 @@
 
     /// Displays the remote catalog or its last valid cached response.
     public var body: some View {
-      MoreAppsView(
-        provider: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: input.url)),
+      // The deferred factory must not retain the screen's original event callback.
+      let url = input.url
+      return MoreAppsView(
+        provider: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: url)),
         focusedAppID: input.focusedAppID,
         configuration: .init(allowedCustomDeepLinkSchemes: input.schemes),
         imageLoader: MoreAppsImageLoader.shared, onEvent: onEvent
