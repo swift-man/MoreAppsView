@@ -18,7 +18,11 @@
       _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
       with coordinator: UIFocusAnimationCoordinator
     ) {
-      guard let path = context.nextFocusedIndexPath, let id = appID(at: path) else { return }
+      updateFocusedCard(at: context.nextFocusedIndexPath)
+    }
+
+    func updateFocusedCard(at path: IndexPath?) {
+      guard let path, let id = appID(at: path) else { return }
       preferredID = id
       onFocus?(id)
       if let frame = layoutAttributesForItem(at: path)?.frame,

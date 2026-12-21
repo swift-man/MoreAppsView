@@ -374,6 +374,9 @@ screen instance to preserve positions. Changing SwiftUI input values other
 than the event callback creates a new screen. In particular, changing only
 `focusedAppID` starts a new catalog load and reveals the new target once.
 Updating only `onEvent` preserves the current load, scroll position and session.
+Each screen creates its Alamofire session on first load and reuses it for
+retries and refreshes. Each attempt still requests the catalog anew.
+For UIKit's `MoreAppsScreenView(url:)`, each new view instance owns a separate session.
 
 Serve [catalog.json](Samples/RemoteJSON/catalog.json) over HTTPS. The version 1
 object contains `categories` and `apps`. Each category has a unique nonempty

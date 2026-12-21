@@ -25,7 +25,9 @@
   @MainActor
   public struct MoreAppsView: View {
     private let apps: [MoreApp]?
-    private let provider: MoreAppsProviderClient?
+    // Keep the initial provider for retries across body updates. The enclosing
+    // screen uses .id(input) to reset both the provider and store together.
+    @State private var provider: MoreAppsProviderClient?
     private let initialID: String?
     private let configuration: MoreAppsConfiguration
     private let imageLoader: any MoreAppsImageLoading
@@ -42,19 +44,20 @@
       imageLoader: any MoreAppsImageLoading, onEvent: ((MoreAppsEvent) -> Void)? = nil
     ) {
       self.apps = apps
-      provider = nil
+      _provider = State(initialValue: nil)
       initialID = nil
       self.configuration = configuration
       self.imageLoader = imageLoader
       self.onEvent = onEvent
     }
 
+    /// Retains the initial provider for retries. Change the view identity to replace it.
     package init(
       provider: any MoreAppsProviding, focusedAppID: String?, configuration: MoreAppsConfiguration,
       imageLoader: any MoreAppsImageLoading, onEvent: ((MoreAppsEvent) -> Void)?
     ) {
       apps = nil
-      self.provider = MoreAppsProviderClient(provider)
+      _provider = State(initialValue: MoreAppsProviderClient(provider))
       initialID = focusedAppID
       self.configuration = configuration
       self.imageLoader = imageLoader

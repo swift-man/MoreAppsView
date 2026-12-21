@@ -131,6 +131,34 @@
       }
     #endif
 
+    #if os(tvOS)
+      @Test
+      func focusDelegateTracksCardChangesAndIgnoresFocusLeavingShelf() throws {
+        let apps = ["first", "second"].map { TestFixtures.app(id: $0, platforms: [.tvOS]) }
+        let store = Store(initialState: MoreAppsFeature.State(maximumNumberOfItems: nil)) {
+          MoreAppsFeature()
+        }
+        let shelf = MoreAppsShelf(
+          section: .init(title: nil, apps: apps), store: store, configuration: .default, loader: NoNetwork())
+        let delegate = try #require(shelf.delegate)
+        let first = IndexPath(item: 0, section: 0)
+        let second = IndexPath(item: 1, section: 0)
+        shelf.preferredID = "first"
+        #expect(delegate.indexPathForPreferredFocusedView?(in: shelf) == first)
+        var focused: [String] = []
+        shelf.onFocus = { focused.append($0) }
+        // UIKit owns focus contexts. Check delegate registration and exercise its index-path handler.
+        #expect(delegate.responds(to: #selector(UICollectionViewDelegate.collectionView(_:didUpdateFocusIn:with:))))
+        shelf.updateFocusedCard(at: second)
+        #expect(focused == ["second"])
+        #expect(shelf.preferredID == "second")
+        #expect(delegate.indexPathForPreferredFocusedView?(in: shelf) == second)
+        shelf.updateFocusedCard(at: nil)
+        #expect(focused == ["second"])
+        #expect(shelf.preferredID == "second")
+      }
+    #endif
+
     @Test(arguments: ["item-119", "missing"])
     func initialTargetIsAppliedOnlyOnce(_ target: String) async throws {
       let apps = (0..<120).map { index in
