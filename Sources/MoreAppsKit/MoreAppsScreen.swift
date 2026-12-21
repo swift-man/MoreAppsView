@@ -9,91 +9,99 @@
 import MoreAppsKitCore
 import MoreAppsNetworking
 import SwiftUI
-import UIKit
 
-private struct ScreenProvider: ScreenCatalogProviding {
-  let remote: RemoteJSONMoreAppsProvider
+struct ScreenProvider: ScreenCatalogProviding {
+  private let makeRemote: @Sendable () -> RemoteJSONMoreAppsProvider
+
+  // Defer Alamofire session creation until a load actually starts.
+  init(remote: @autoclosure @escaping @Sendable () -> RemoteJSONMoreAppsProvider) {
+    makeRemote = remote
+  }
 
   func fetchApps() async throws -> [MoreApp] {
     try await screenCatalog().apps
   }
 
   func screenCatalog() async throws -> ScreenCatalog {
-    try await remote.screenCatalog()
+    try await makeRemote().screenCatalog()
   }
 }
 
-@MainActor
-public extension MoreAppsScreenView {
-  /// Loads a public HTTPS catalog, falling back to the last valid response for this URL.
-  /// Pass a stable app ID to reveal it once when the screen opens.
-  convenience init(url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = []) {
-    self.init(
-      catalog: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: url)),
-      focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
-  }
+#if canImport(UIKit)
+  import UIKit
 
-  fileprivate convenience init(catalog: any MoreAppsProviding, focusedAppID: String?, schemes: Set<String>) {
-    self.init(
-      provider: catalog,
-      focusedAppID: focusedAppID,
-      configuration: MoreAppsConfiguration(
-        allowedCustomDeepLinkSchemes: schemes, selectionBehavior: .platformPresentation),
-      imageLoader: MoreAppsImageLoader.shared, opener: DefaultMoreAppsOpener.shared)
-  }
-}
-
-/// A complete, remote-backed catalog. Present it in a navigation destination or full-screen cover.
-@MainActor
-public struct MoreAppsScreen: View {
-  private struct Input: Hashable {
-    let url: URL
-    let focusedAppID: String?
-    let schemes: Set<String>
-  }
-
-  private let input: Input
-  private let makeProvider: (URL) -> any MoreAppsProviding
-  private let onEvent: ((MoreAppsEvent) -> Void)?
-
-  /// Creates a screen. Changing the URL, initial target or trusted schemes starts a new session.
-  public init(
-    url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = [],
-    onEvent: ((MoreAppsEvent) -> Void)? = nil
-  ) {
-    self.init(
-      url: url, focusedAppID: focusedAppID, allowedCustomDeepLinkSchemes: allowedCustomDeepLinkSchemes,
-      onEvent: onEvent, makeProvider: { ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: $0)) })
-  }
-
-  init(
-    url: URL, focusedAppID: String?, allowedCustomDeepLinkSchemes: Set<String> = [],
-    onEvent: ((MoreAppsEvent) -> Void)? = nil, makeProvider: @escaping (URL) -> any MoreAppsProviding
-  ) {
-    self.makeProvider = makeProvider
-    input = Input(url: url, focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
-    self.onEvent = onEvent
-  }
-
-  /// The catalog fills the proposed viewport and owns its scrolling.
-  public var body: some View {
-    Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input)
-  }
-
-  private struct Host: UIViewRepresentable {
-    let input: Input
-    let onEvent: ((MoreAppsEvent) -> Void)?
-    let makeProvider: (URL) -> any MoreAppsProviding
-
-    func makeUIView(context: Context) -> MoreAppsScreenView {
-      let view = MoreAppsScreenView(
-        catalog: makeProvider(input.url), focusedAppID: input.focusedAppID, schemes: input.schemes)
-      view.onEvent = onEvent
-      return view
+  @MainActor
+  public extension MoreAppsScreenView {
+    /// Loads a public HTTPS catalog, falling back to the last valid response for this URL.
+    /// Pass a stable app ID to reveal it once when the screen opens.
+    convenience init(url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = []) {
+      self.init(
+        catalog: ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: url)),
+        focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
     }
 
-    func updateUIView(_ uiView: MoreAppsScreenView, context: Context) {
-      uiView.onEvent = onEvent
+    fileprivate convenience init(catalog: any MoreAppsProviding, focusedAppID: String?, schemes: Set<String>) {
+      self.init(
+        provider: catalog,
+        focusedAppID: focusedAppID,
+        configuration: MoreAppsConfiguration(
+          allowedCustomDeepLinkSchemes: schemes, selectionBehavior: .platformPresentation),
+        imageLoader: MoreAppsImageLoader.shared, opener: DefaultMoreAppsOpener.shared)
     }
   }
-}
+
+  /// A complete, remote-backed catalog. Present it in a navigation destination or full-screen cover.
+  @MainActor
+  public struct MoreAppsScreen: View {
+    private struct Input: Hashable {
+      let url: URL
+      let focusedAppID: String?
+      let schemes: Set<String>
+    }
+
+    private let input: Input
+    private let makeProvider: (URL) -> any MoreAppsProviding
+    private let onEvent: ((MoreAppsEvent) -> Void)?
+
+    /// Creates a screen. Changing the URL, initial target or trusted schemes starts a new session.
+    public init(
+      url: URL, focusedAppID: String? = nil, allowedCustomDeepLinkSchemes: Set<String> = [],
+      onEvent: ((MoreAppsEvent) -> Void)? = nil
+    ) {
+      self.init(
+        url: url, focusedAppID: focusedAppID, allowedCustomDeepLinkSchemes: allowedCustomDeepLinkSchemes,
+        onEvent: onEvent, makeProvider: { ScreenProvider(remote: RemoteJSONMoreAppsProvider(url: $0)) })
+    }
+
+    init(
+      url: URL, focusedAppID: String?, allowedCustomDeepLinkSchemes: Set<String> = [],
+      onEvent: ((MoreAppsEvent) -> Void)? = nil, makeProvider: @escaping (URL) -> any MoreAppsProviding
+    ) {
+      self.makeProvider = makeProvider
+      input = Input(url: url, focusedAppID: focusedAppID, schemes: allowedCustomDeepLinkSchemes)
+      self.onEvent = onEvent
+    }
+
+    /// The catalog fills the proposed viewport and owns its scrolling.
+    public var body: some View {
+      Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input)
+    }
+
+    private struct Host: UIViewRepresentable {
+      let input: Input
+      let onEvent: ((MoreAppsEvent) -> Void)?
+      let makeProvider: (URL) -> any MoreAppsProviding
+
+      func makeUIView(context: Context) -> MoreAppsScreenView {
+        let view = MoreAppsScreenView(
+          catalog: makeProvider(input.url), focusedAppID: input.focusedAppID, schemes: input.schemes)
+        view.onEvent = onEvent
+        return view
+      }
+
+      func updateUIView(_ uiView: MoreAppsScreenView, context: Context) {
+        uiView.onEvent = onEvent
+      }
+    }
+  }
+#endif

@@ -1,6 +1,6 @@
 # MoreAppsKit
 
-MoreAppsKit is a reusable UIKit package for cross-promoting your own apps with
+MoreAppsKit is a reusable Swift package for cross-promoting your own apps with
 clean, horizontally scrolling App Store-style cards. It filters the catalog for
 the host platform, removes the current app, can present platform-native store
 entry points, and emits optional closure-based events without collecting user
@@ -9,7 +9,7 @@ data.
 The implementation uses The Composable Architecture (TCA) for state and effects,
 `swift-dependencies` for replaceable host and URL-opening dependencies, Alamofire
 for remote JSON and image HTTP requests, and a
-`UICollectionViewDiffableDataSource` for incremental UI updates.
+`UICollectionViewDiffableDataSource` for UIKit updates. macOS uses native SwiftUI.
 
 ## Requirements
 
@@ -17,9 +17,9 @@ for remote JSON and image HTTP requests, and a
 - Swift 5 language mode (`swift-tools-version: 5.9`)
 - iOS 26.0 or newer
 - tvOS 26.0 or newer
-- UIKit
+- macOS 26.0 or newer
 
-macOS, watchOS, and visionOS are not supported in this release.
+watchOS and visionOS are not supported.
 
 ## Installation
 
@@ -43,8 +43,14 @@ import MoreAppsKit
 ```
 
 `MoreAppsKit` is the compatibility umbrella product. It includes the core UI and
-the Alamofire-backed networking implementations, so existing integrations keep
-their source and runtime behavior. Projects that do not need remote JSON or
+the Alamofire-backed networking implementations. Existing integrations can
+keep importing `MoreAppsKit`.
+
+**Upgrading from an iOS/tvOS-only release:** `MoreAppsPlatform` now includes
+`.macOS`. If a `switch` handles only `.iOS` and `.tvOS` without a default
+branch, add `case .macOS:` even when building only for iOS or tvOS.
+
+Projects that do not need remote JSON or
 remote artwork can add only `MoreAppsKitCore`; projects that provide their own
 UI host can add `MoreAppsKitCore` and opt into `MoreAppsKitNetworking` separately.
 The core product has no Alamofire dependency. The package resolves compatible
@@ -69,17 +75,23 @@ When using the split products directly, pass the networking loader explicitly:
 import MoreAppsKitCore
 import MoreAppsNetworking
 
+#if os(macOS)
+let moreAppsView = MoreAppsView(apps: apps, imageLoader: MoreAppsImageLoader.shared)
+#else
 let moreAppsView = MoreAppsView(
   configuration: .default,
   opener: DefaultMoreAppsOpener.shared,
   imageLoader: MoreAppsImageLoader.shared
 )
+#endif
 ```
 
 ## Static catalog
 
 Each app supplies a separate destination for each supported platform. The same
-metadata array can therefore be shared by iOS and tvOS hosts:
+metadata array can therefore be shared by iOS, tvOS and macOS hosts.
+The examples below use UIKit (iOS and tvOS). For a Mac banner, include a
+`.macOS` destination and use [MoreAppsView(apps:)](#macos-integration).
 
 ```swift
 import MoreAppsKit
@@ -302,7 +314,28 @@ continue to the previous catalog's App Store fallback.
 See [Samples/tvOS/MoreAppsExampleViewController.swift](Samples/tvOS/MoreAppsExampleViewController.swift)
 for a complete example.
 
-## Full-screen catalog (iOS and tvOS)
+## macOS integration
+
+See the [macOS example](Samples/macOS/MoreAppsExample.swift).
+Use `MoreAppsView(apps: apps)` for a SwiftUI banner or
+`MoreAppsScreen(url: catalogURL, focusedAppID: initialID)` for a complete window.
+Cards support pointer hover and keyboard focus. The same TCA reducer filters by
+the host bundle and platform, while NSWorkspace handles eligible deep links
+and external App Store URLs. No UIKit or StoreKit overlay is required.
+Sandboxed Mac hosts need outgoing network access to fetch the catalog and artwork.
+
+Use a single version 1 catalog for all three platforms. Add this entry to the
+appropriate app’s `destinations` array only if it has a Mac product (replace the sample ID):
+
+```json
+{"platform":"macOS","appStoreURL":"https://apps.apple.com/app/id2222222222"}
+```
+
+Older clients reject unknown platform values when decoding the entire document.
+Serve the expanded catalog at a new URL until all clients support macOS.
+The existing sample URL intentionally remains compatible with older releases.
+
+## Full-screen catalog (iOS, tvOS and macOS)
 
 Use the `MoreAppsKit` product for a complete screen. Present it as a navigation
 destination or full-screen cover, without an enclosing scroll view:
@@ -330,9 +363,12 @@ view = MoreAppsScreenView(url: catalogURL, focusedAppID: "andromeda-17k",
 
 Omit both optional arguments for ordinary entry. Only allow custom schemes
 trusted by the host. Selecting a card tries its eligible deep link, then the
-iOS StoreKit overlay (external fallback) or the tvOS App Store directly.
+iOS StoreKit overlay (external fallback) or the external store on tvOS and macOS.
 There is no detail screen. The initial ID scrolls into view once; iOS outlines
 the card, while tvOS prefers it for focus and follows focus with artwork.
+On macOS, the screen scrolls to the card and requests keyboard focus.
+If neither destination is allowed, the card remains disabled: it can scroll
+into view, but keyboard focus is not guaranteed.
 Missing or filtered IDs leave the default position unchanged. Keep the same
 screen instance to preserve positions. Changing SwiftUI input values other
 than the event callback creates a new screen. In particular, changing only
@@ -346,6 +382,9 @@ object contains `categories` and `apps`. Each category has a unique nonempty
 are sorted within each row; rows sort by category priority then ID. Empty
 categories disappear. Unknown or absent IDs collect in a final Other row.
 An ungrouped array still produces one row without a category heading.
+In array catalogs, apps with the same embedded category ID share one row.
+If their metadata differs, the first eligible app in display order supplies
+the row title and category priority.
 The original banner views remain single rows.
 
 The provider resolves each version 1 reference into read-only `MoreApp.category`
@@ -372,7 +411,9 @@ remains visible when a focused app has no usable screenshot.
 
 `RemoteJSONMoreAppsProvider` uses Alamofire, requires HTTPS throughout redirects,
 limits catalog responses to one megabyte, validates HTTP status codes, and
-distinguishes transport/HTTP failures from JSON decoding failures:
+distinguishes transport/HTTP failures from JSON decoding failures.
+The manual load and reload calls below are for UIKit (iOS and tvOS).
+On macOS, use [MoreAppsScreen(url:)](#macos-integration) for automatic loading.
 
 ```swift
 let endpoint = URL(string: "https://example.com/more-apps.json")!
@@ -423,13 +464,15 @@ when the filtered result is empty.
 `MoreAppsConfiguration.selectionBehavior` supports two policies:
 
 - `.directOpen` preserves the original behavior and remains the default.
-- `.platformPresentation` uses an iOS StoreKit overlay. On tvOS it intentionally
+- `.platformPresentation` uses an iOS StoreKit overlay. On tvOS and macOS it intentionally
   matches `.directOpen`, so no presenter or presenting view controller is needed.
 
 In direct-open mode, the TCA reducer:
 
 1. Validates the platform's `deepLinkURL` against the host's policy.
-2. Calls `UIApplication.shared.open` for an allowed deep link, if present.
+2. Asks the opener to handle an allowed deep link, if present. The default
+   opener uses `UIApplication.shared.open` on iOS and tvOS and
+   `NSWorkspace.shared.open` on macOS.
 3. Stops when the completion result is `true`.
 4. Opens `appStoreURL` when the deep link is absent, rejected, or reports failure.
 5. Emits the matching `openedApp`, `openedAppStore`, or `failedToOpen` event.
@@ -446,7 +489,7 @@ are rejected. Add only the target apps' trusted scheme names to
 In platform-presentation mode, iOS tries the same validated deep link first. A
 failed or missing deep link presents `SKOverlay` using the numeric identifier in
 the validated App Store URL, and a presentation failure safely falls back to the
-App Store URL. tvOS bypasses the presentation dependency and follows the direct
+App Store URL. tvOS and macOS bypass the presentation dependency and follow the direct
 deep-link-first, App-Store-fallback flow immediately.
 
 A custom `MoreAppsPresenting` implementation keeps `present(_:)` suspended until
@@ -461,7 +504,17 @@ current storefront, or the app was installed.
 
 Set `onEvent` to receive `impression`, `selected`, open-result, and loading-failure
 events. An impression requires the card to intersect the window and every
-clipping ancestor, including host scroll views. Scene-backed windows only
+clipping ancestor, including host scroll views. An impression is emitted at
+most once per app in a data session, even when a card leaves the screen and
+reappears. Replacing the app list or successfully loading a provider begins
+a new session. A failed load preserves it.
+
+On macOS, cards keep observing visibility while attached to a window, even
+after recording an impression. The same visibility state controls icon loading.
+
+On iOS and tvOS, UIKit stops observing a row's hosts once all its apps have
+recorded an impression. Observation resumes when a new session or a higher
+item limit introduces unseen cards. Scene-backed windows only
 count impressions while foreground-active and recheck on scene activation.
 Visibility is rechecked when
 the row or an ancestor moves, transforms, changes its clipping or hidden state,
@@ -493,11 +546,6 @@ an impression. Previously recorded impressions are preserved. A one-time
 follow-up also checks paused layers after their presentation updates.
 Call the same method if a container moves between scroll views without a
 layout pass, so the row can reconnect to its new ancestors.
-An impression is emitted at most once per app in a data session, even when
-the same cell scrolls off screen and reappears. Calling `setApps` or successfully
-loading a provider begins a new impression session. A failed load preserves it.
-Host observation stops once all listed apps have recorded an impression and
-resumes when a new session or a higher item limit introduces unseen cards.
 
 The callback is purely local. MoreAppsKit includes no analytics SDK, persists no
 events to disk, collects no user data, and sends no analytics traffic. It retains
@@ -528,8 +576,8 @@ selected at launch. Runtime language switching is not supported.
 
 ## SwiftUI
 
-The package also provides a thin wrapper whose core remains the UIKit collection
-view:
+On iOS and tvOS, the SwiftUI wrapper hosts a UIKit collection view.
+On macOS, the same name refers to the native SwiftUI banner:
 
 ```swift
 MoreAppsSwiftUIView(
@@ -539,7 +587,7 @@ MoreAppsSwiftUIView(
 )
 ```
 
-The wrapper measures the row at the width proposed by SwiftUI. With
+The UIKit wrapper measures the row at the width proposed by SwiftUI. With
 `hidesWhenEmpty` enabled, it reports zero height when filtering leaves no
 apps and restores the row when the catalog has visible apps again. A finite
 height proposal limits the viewport so large content scrolls inside the row.
@@ -566,10 +614,15 @@ not require a presenter.
   SwiftUI views without coupling them to Alamofire.
 - `MoreAppsKitNetworking`: the optional Alamofire-backed product containing remote
   catalog and artwork implementations.
-- `MoreAppsFocusedBackgroundView`: optional host-owned full-screen focus artwork.
-- `MoreAppsView`: UIKit entry point with `setApps`, `load`, `reload`, `onEvent`,
-  `refreshImpressions()`, and focus-background synchronization.
-- `MoreAppsSwiftUIView`: SwiftUI adapter around `MoreAppsView`.
+- `MoreAppsScreen`: full-screen SwiftUI catalog on iOS, tvOS and macOS.
+- `MoreAppsScreenView`: UIKit catalog on iOS and tvOS.
+- `MoreAppsFocusedBackgroundView`: UIKit view available on iOS and tvOS for
+  displaying the focused tvOS card's background artwork.
+- `MoreAppsView`: UIKit banner on iOS and tvOS with `setApps`, `load`, `reload`,
+  `onEvent` and `refreshImpressions()`. On macOS, use the native SwiftUI banner
+  `MoreAppsView(apps:)` instead of the UIKit methods.
+- `MoreAppsSwiftUIView`: SwiftUI adapter on iOS and tvOS, and a type alias
+  for `MoreAppsView` on macOS.
 
 Every public declaration includes DocC documentation in source. Internal reducers,
 cells, event envelopes, and caches remain implementation details.
@@ -586,12 +639,13 @@ caller but are not cached.
 | `Models` | Codable metadata, platform destinations, events, pure filtering |
 | `Data` | Provider protocol/client and static provider |
 | `MoreAppsKitNetworking/Data` | Alamofire remote JSON provider and response validation |
-| `Navigation` | URL-opening protocol, live `UIApplication` implementation, dependency key |
+| `Navigation` | URL-opening protocol, `UIApplication` and `NSWorkspace` implementations, dependency key |
 | `Presentation` | iOS StoreKit overlay and presenter dependency key |
 | `Feature` | TCA state, actions, effects, host environment dependency |
 | `ImageLoading` | Core image-loading protocol; Alamofire implementation is in `MoreAppsKitNetworking` |
 | `MoreAppsKitNetworking/ImageLoading` | Alamofire image bytes, MIME checks, in-flight sharing, memory caches |
 | `UI` | Configuration, reusable card cell, diffable UIKit view, SwiftUI wrapper |
+| `Mac` | Native SwiftUI banner, category shelves and keyboard focus |
 | `Resources` | English and Korean string catalog, fixed first-screenshot `DefaultBackgrounds.json` |
 | `Tests` | Swift Testing suites for filters, reducer effects, providers, and empty UI |
 
@@ -604,15 +658,17 @@ xcrun swift-format lint --strict --recursive --parallel \
   --configuration .swift-format Package.swift Samples Sources Tests
 xcodebuild -scheme MoreAppsKit -destination 'generic/platform=iOS' build
 xcodebuild -scheme MoreAppsKit -destination 'generic/platform=tvOS' build
+swift test  # macOS
 ```
 
-Run the Swift Testing suites on installed iOS 26 and tvOS 26 simulators:
+Run the Swift Testing suites with the package scheme. Replace the simulator
+names and OS versions below with an installed pair if needed:
 
 ```sh
-xcodebuild -scheme MoreAppsKit \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' test
-xcodebuild -scheme MoreAppsKit \
-  -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=latest' test
+xcodebuild -scheme MoreAppsKit-Package \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' test
+xcodebuild -scheme MoreAppsKit-Package \
+  -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation),OS=26.5' test
 ```
 
 The test target imports `Testing` and uses `@Suite`, `@Test`, and `#expect`; it

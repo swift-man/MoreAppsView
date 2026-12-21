@@ -157,29 +157,31 @@ final class AsyncTestSignal: @unchecked Sendable {
   }
 }
 
-@MainActor
-func waitForImageRequestToFinish(
-  in view: MoreAppsFocusedBackgroundView
-) async {
-  if !view.isLoadingImage {
-    let started = AsyncTestSignal()
-    let previousStartHandler = view.imageRequestDidStart
-    view.imageRequestDidStart = {
-      previousStartHandler?()
-      started.signal()
+#if canImport(UIKit)
+  @MainActor
+  func waitForImageRequestToFinish(
+    in view: MoreAppsFocusedBackgroundView
+  ) async {
+    if !view.isLoadingImage {
+      let started = AsyncTestSignal()
+      let previousStartHandler = view.imageRequestDidStart
+      view.imageRequestDidStart = {
+        previousStartHandler?()
+        started.signal()
+      }
+      await started.wait()
+      view.imageRequestDidStart = previousStartHandler
     }
-    await started.wait()
-    view.imageRequestDidStart = previousStartHandler
-  }
 
-  guard view.isLoadingImage else { return }
+    guard view.isLoadingImage else { return }
 
-  let completion = AsyncTestSignal()
-  let previousHandler = view.imageRequestDidFinish
-  view.imageRequestDidFinish = {
-    previousHandler?()
-    completion.signal()
+    let completion = AsyncTestSignal()
+    let previousHandler = view.imageRequestDidFinish
+    view.imageRequestDidFinish = {
+      previousHandler?()
+      completion.signal()
+    }
+    await completion.wait()
+    view.imageRequestDidFinish = previousHandler
   }
-  await completion.wait()
-  view.imageRequestDidFinish = previousHandler
-}
+#endif

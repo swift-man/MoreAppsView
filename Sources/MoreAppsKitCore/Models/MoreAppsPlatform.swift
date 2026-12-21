@@ -16,14 +16,19 @@ public enum MoreAppsPlatform: String, Codable, Hashable, Sendable {
   /// Apple's television operating system.
   case tvOS
 
+  /// Apple's desktop operating system.
+  case macOS
+
   /// The platform for which the package is currently being compiled.
   public static var current: Self {
     #if os(tvOS)
       return .tvOS
     #elseif os(iOS)
       return .iOS
+    #elseif os(macOS)
+      return .macOS
     #else
-      #error("MoreAppsKit supports only iOS and tvOS.")
+      #error("MoreAppsKit supports only iOS, tvOS and macOS.")
     #endif
   }
 }
