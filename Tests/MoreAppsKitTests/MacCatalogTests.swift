@@ -221,6 +221,94 @@
       #expect(loader.requests == [url, url])
     }
 
+    private actor RetryProvider: MoreAppsProviding {
+      private(set) var attempts = 0
+
+      func fetchApps() async throws -> [MoreApp] {
+        attempts += 1
+        if attempts == 1 { throw URLError(.notConnectedToInternet) }
+        return [TestFixtures.app(id: "recovered", platforms: [.macOS])]
+      }
+    }
+
+    // A command-line host doesn't reliably expose SwiftUI accessibility children.
+    // Bridge the real button action to AppKit without relying on localized labels.
+    private struct RetryStyle: PrimitiveButtonStyle {
+      func makeBody(configuration: Configuration) -> some View {
+        RetryButton(configuration: configuration)
+      }
+
+      private struct RetryButton: NSViewRepresentable {
+        let configuration: PrimitiveButtonStyleConfiguration
+
+        final class Button: NSButton {
+          var trigger: (() -> Void)?
+          @objc func press() { trigger?() }
+        }
+
+        func makeNSView(context: Context) -> Button {
+          let button = Button()
+          button.title = "Retry"
+          button.target = button
+          button.action = #selector(Button.press)
+          return button
+        }
+
+        func updateNSView(_ button: Button, context: Context) {
+          button.trigger = { configuration.trigger() }
+        }
+      }
+    }
+
+    @Test
+    func retryAfterCallbackChangeUsesOriginalProvider() async throws {
+      _ = NSApplication.shared
+      let original = RetryProvider()
+      let replacement = RetryProvider()
+      let loader = Loader()
+      var initial: [MoreAppsEvent] = []
+      var updated: [MoreAppsEvent] = []
+      func screen(_ provider: RetryProvider, id: Int, receive: @escaping (MoreAppsEvent) -> Void) -> some View {
+        MoreAppsView(
+          provider: provider, focusedAppID: nil, configuration: .default,
+          imageLoader: loader, onEvent: receive
+        ).buttonStyle(RetryStyle()).id(id)
+      }
+      let view = NSHostingView(rootView: screen(original, id: 1) { initial.append($0) })
+      let window = TestWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 640, height: 360),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.center()
+      window.orderFrontRegardless()
+      window.covered = false
+      let failure = MoreAppsEvent.loadingFailed(message: URLError(.notConnectedToInternet).localizedDescription)
+      try await wait(view) { !initial.isEmpty }
+      view.rootView = screen(replacement, id: 1) { updated.append($0) }
+      view.layoutSubtreeIfNeeded()
+      // The failed, empty catalog has exactly one action: Retry.
+      func button(in element: NSView) -> NSButton? {
+        if let button = element as? NSButton { return button }
+        for child in element.subviews {
+          if let match = button(in: child) { return match }
+        }
+        return nil
+      }
+      try await wait(view) { button(in: view) != nil }
+      let retry = try #require(button(in: view))
+      retry.performClick(nil)
+      try await wait(view) { !updated.isEmpty }
+      #expect(updated == [.impression(appID: "recovered")])
+      #expect(initial == [failure])
+      #expect(await original.attempts == 2)
+      #expect(await replacement.attempts == 0)
+
+      view.rootView = screen(replacement, id: 2) { updated.append($0) }
+      try await wait(view) { updated.last == failure }
+      #expect(await replacement.attempts == 1)
+    }
+
     private final class Loader: MoreAppsImageLoading {
       var requests = [URL]()
       func image(for url: URL) async throws -> CGImage {
