@@ -24,6 +24,7 @@
     private static let stallThreshold: CFTimeInterval = 0.05
     private let stallRecoveryLimit: CFTimeInterval
     private var stallRecoveryDeadline: CFTimeInterval?
+    private var armedRecheckDue: CFTimeInterval?
     private var wokenRecheckDue: CFTimeInterval?
 
     private let now: @MainActor () -> CFTimeInterval
@@ -39,7 +40,15 @@
     func resetSampling() {
       stallRecoveryDeadline = nil
       wokenRecheckDue = nil
+      // A recheck armed earlier still wakes in the new context. Only a delay
+      // from here on counts against it.
+      if let due = armedRecheckDue { armedRecheckDue = max(due, now()) }
       discardSamples()
+    }
+
+    // The owner skipped the check a wake-up asked for, so nothing was sampled late.
+    func forgetWokenRecheck() {
+      wokenRecheckDue = nil
     }
 
     private func discardSamples() {
@@ -167,14 +176,15 @@
     // impression depends on an animated layer, including its start delay.
     private func recheckAnimation() {
       guard retry == nil else { return }
-      let due = now() + Self.recheckInterval
+      armedRecheckDue = now() + Self.recheckInterval
       retry = Task { @MainActor [weak self] in
         try? await Task.sleep(for: .seconds(Self.recheckInterval))
         guard !Task.isCancelled, let self else { return }
         retry = nil
         // Only the check this wake-up asks for may judge its delay. An earlier,
         // unrelated check must not consume the due time.
-        wokenRecheckDue = due
+        wokenRecheckDue = armedRecheckDue
+        armedRecheckDue = nil
         onChange?()
       }
     }
