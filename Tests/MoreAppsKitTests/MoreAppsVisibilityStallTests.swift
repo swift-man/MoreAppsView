@@ -35,6 +35,16 @@
       return fade
     }
 
+    /// Ends a run that scheduling kept from reaching the case under test.
+    /// It is always logged, because the summary of a parameterized test does not
+    /// show a cancelled case. Swift 6.3 also records the cancellation.
+    private func notJudged(_ reason: String) throws {
+      print("MoreAppsVisibilityStallTests: \(reason), not judged")
+      #if compiler(>=6.3)
+        try Test.cancel("\(reason), not judged")
+      #endif
+    }
+
     // The owner checks on a later turn than the wake-up. Delaying that check
     // leaves a whole cycle unsampled without holding the main actor.
     // An unrelated check can run after the recheck is due but before it wakes.
@@ -168,7 +178,8 @@
       let resumedLate = !newContext && CACurrentMediaTime() - added >= cycle
       if visibility.isVisible(card) { seen = true }
       if !seen, resumedLate {
-        try Test.cancel("resumed after the sampled cycle ended, not judged")
+        try notJudged("resumed after the sampled cycle ended")
+        return
       }
       while !seen, !ended, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(20))
@@ -221,7 +232,8 @@
       // A first check that really ran late is a stall of the new context, and
       // rightly spends its short budget.
       if !seen, firstCheckWasLate {
-        try Test.cancel("the first check ran late, not judged")
+        try notJudged("the first check ran late")
+        return
       }
       #expect(seen)
     }
