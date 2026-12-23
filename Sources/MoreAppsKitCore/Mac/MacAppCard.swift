@@ -25,52 +25,33 @@
       let loader: ObjectIdentifier
     }
     @State private var hovered = false
+    static let width: CGFloat = 304
+    static let padding: CGFloat = 14
+    static let iconSize: CGFloat = 56
+    static let spacing: CGFloat = 12
 
     var body: some View {
       let caption = MoreAppsCardCaption.resolve(for: app, configuration: configuration)
       Button(action: select) {
-        HStack(spacing: 12) {
+        HStack(spacing: Self.spacing) {
           MacAppIcon(
             app: app, symbol: configuration.placeholderSystemImageName,
             loader: loader, activeSession: visible && intersects ? sessionID : nil
           )
           .id(Request(url: app.iconURL, loader: ObjectIdentifier(loader)))
-          .frame(width: 56, height: 56)
+          .frame(width: Self.iconSize, height: Self.iconSize)
           .clipShape(RoundedRectangle(cornerRadius: 12))
           .accessibilityHidden(true)
-          // A lazy row sizes itself from its first card. Reserve the tallest
-          // text block so the height never depends on content or order.
-          VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: " ").font(.headline).lineLimit(2, reservesSpace: true)
-            if configuration.showsSubtitle {
-              Text(verbatim: " ").lineLimit(2, reservesSpace: true)
-            }
-            Text(verbatim: " ").font(.footnote)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .hidden()
-          .overlay(alignment: .leading) {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(app.name).font(.headline).lineLimit(2)
-              if configuration.showsSubtitle, let subtitle = app.subtitle {
-                Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
-              }
-              Text(verbatim: caption.action)
-                .font(.footnote)
-                .foregroundStyle(caption.available ? Color.accentColor : Color.secondary)
-                .lineLimit(1)
-                .accessibilityHidden(true)
-            }
-            // Wrapped lines can measure a fraction taller than the reserved ones.
-            .fixedSize(horizontal: false, vertical: true)
-          }
+          MacAppCardText(
+            name: app.name, subtitle: app.subtitle, showsSubtitle: configuration.showsSubtitle,
+            action: caption.action, available: caption.available)
           Spacer(minLength: 0)
           if caption.available {
             Image(systemName: "arrow.up.right").foregroundStyle(.secondary).accessibilityHidden(true)
           }
         }
-        .padding(14)
-        .frame(width: 304, alignment: .leading)
+        .padding(Self.padding)
+        .frame(width: Self.width, alignment: .leading)
         .background(
           hovered ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.09),
           in: RoundedRectangle(cornerRadius: configuration.cardCornerRadius)
@@ -92,6 +73,48 @@
       .onChange(of: intersects ? visibleSession : nil, initial: true) { _, id in
         if id == sessionID { impress() }
       }
+    }
+  }
+
+  /// The card's text column. Tests measure `content` against the reserved height.
+  @MainActor
+  struct MacAppCardText: View {
+    let name: String
+    let subtitle: String?
+    let showsSubtitle: Bool
+    let action: String
+    let available: Bool
+
+    var body: some View {
+      // A lazy row sizes itself from its first card. Reserve the tallest
+      // text block so the height never depends on content or order.
+      VStack(alignment: .leading, spacing: 4) {
+        Text(verbatim: " ").font(.headline).lineLimit(2, reservesSpace: true)
+        if showsSubtitle {
+          Text(verbatim: " ").lineLimit(2, reservesSpace: true)
+        }
+        Text(verbatim: " ").font(.footnote)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .hidden()
+      .overlay(alignment: .leading) { content }
+    }
+
+    var content: some View {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(name).font(.headline).lineLimit(2)
+        // Never show more than the body reserved.
+        if showsSubtitle, let subtitle {
+          Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
+        }
+        Text(verbatim: action)
+          .font(.footnote)
+          .foregroundStyle(available ? Color.accentColor : Color.secondary)
+          .lineLimit(1)
+          .accessibilityHidden(true)
+      }
+      // Wrapped lines can measure a fraction taller than the reserved ones.
+      .fixedSize(horizontal: false, vertical: true)
     }
   }
 
