@@ -283,6 +283,7 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
   public let url: URL
 
   private let repository: RemoteJSONMoreAppsRepository
+  private let screenCache: MoreAppsCatalogCache
 
   /// Creates a remote JSON provider.
   ///
@@ -296,6 +297,7 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
     decoder: JSONDecoder = JSONDecoder()
   ) {
     self.url = url
+    screenCache = .shared
     self.repository = RemoteJSONMoreAppsRepository(
       url: url,
       session: Session(configuration: sessionConfiguration),
@@ -313,6 +315,7 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
       .defaultMaximumResponseByteCount
   ) {
     self.url = url
+    screenCache = .shared
     self.repository = RemoteJSONMoreAppsRepository(
       url: url,
       session: session,
@@ -325,9 +328,11 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
     url: URL,
     sessionConfiguration: URLSessionConfiguration,
     decoder: JSONDecoder = JSONDecoder(),
-    maximumResponseByteCount: Int
+    maximumResponseByteCount: Int,
+    screenCache: MoreAppsCatalogCache = .shared
   ) {
     self.url = url
+    self.screenCache = screenCache
     self.repository = RemoteJSONMoreAppsRepository(
       url: url,
       session: Session(configuration: sessionConfiguration),
@@ -345,7 +350,7 @@ public struct RemoteJSONMoreAppsProvider: MoreAppsProviding, Sendable {
   }
 
   package func screenCatalog() async throws -> ScreenCatalog {
-    try await fetchScreenApps(cache: .shared)
+    try await fetchScreenApps(cache: screenCache)
   }
 
   func fetchScreenApps(cache: MoreAppsCatalogCache) async throws -> ScreenCatalog {
