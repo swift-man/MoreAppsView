@@ -90,6 +90,8 @@
     }
 
     private func checkVisibleCards() {
+      // A check that samples nothing must not leave its wake-up to a later one.
+      defer { visibility.forgetWokenRecheck() }
       guard let row, row.window != nil, let collectionView, sessionID == store.dataSessionID else { return }
       observeHosts(of: row)
       guard !row.isHidden, !collectionView.isHidden else { return }

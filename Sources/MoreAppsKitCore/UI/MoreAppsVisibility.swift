@@ -20,8 +20,39 @@
     var isObserving: Bool { !observations.isEmpty }
     private var onChange: (@MainActor () -> Void)?
     private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
+    private static let recheckInterval: CFTimeInterval = 0.016
+    private static let stallThreshold: CFTimeInterval = 0.05
+    private let stallRecoveryLimit: CFTimeInterval
+    private var stallRecoveryDeadline: CFTimeInterval?
+    private var armedRecheckDue: CFTimeInterval?
+    private var wokenRecheckDue: CFTimeInterval?
 
+    private let now: @MainActor () -> CFTimeInterval
+
+    init(
+      stallRecoveryLimit: CFTimeInterval = 10, now: @escaping @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }
+    ) {
+      self.stallRecoveryLimit = stallRecoveryLimit
+      self.now = now
+    }
+
+    // A new sampling context also gets a new stall recovery budget.
     func resetSampling() {
+      stallRecoveryDeadline = nil
+      wokenRecheckDue = nil
+      // A recheck armed earlier still wakes in the new context. Only a delay
+      // from here on counts against it.
+      if let due = armedRecheckDue { armedRecheckDue = max(due, now()) }
+      discardSamples()
+    }
+
+    // The owner ended the check a wake-up asked for, or skipped it. A later
+    // check must not measure its delay from that wake-up.
+    func forgetWokenRecheck() {
+      wokenRecheckDue = nil
+    }
+
+    private func discardSamples() {
       if sampling.count > 0 { sampling.removeAllObjects() }
     }
 
@@ -146,15 +177,38 @@
     // impression depends on an animated layer, including its start delay.
     private func recheckAnimation() {
       guard retry == nil else { return }
+      armedRecheckDue = now() + Self.recheckInterval
       retry = Task { @MainActor [weak self] in
-        try? await Task.sleep(for: .milliseconds(16))
+        try? await Task.sleep(for: .seconds(Self.recheckInterval))
         guard !Task.isCancelled, let self else { return }
         retry = nil
+        // Only the check this wake-up asks for may judge its delay. An earlier,
+        // unrelated check must not consume the due time.
+        wokenRecheckDue = armedRecheckDue
+        armedRecheckDue = nil
         onChange?()
       }
     }
 
+    // A loop is sampled for one cycle. A stalled main actor skips phases of that
+    // cycle, so sample it again. Judge the delay when a sample is taken, because
+    // the owner may check on a later turn than the wake-up, or skip the check
+    // while its row is hidden. The budget starts at the first stall and lasts
+    // until the next sampling context, which also forgets a skipped wake-up.
+    // One wake-up checks several cards, so the due time stays until a sample is
+    // late or the owner ends the check.
+    private func restartSamplingAfterStall() {
+      guard let due = wokenRecheckDue else { return }
+      let now = now()
+      guard now - due > Self.stallThreshold else { return }
+      wokenRecheckDue = nil
+      let deadline = stallRecoveryDeadline ?? now + stallRecoveryLimit
+      stallRecoveryDeadline = deadline
+      if now < deadline { discardSamples() }
+    }
+
     func isVisible(_ card: UIView, appID: String? = nil) -> Bool {
+      restartSamplingAfterStall()
       guard let window = card.window, Self.allowsImpressions(in: window.windowScene?.activationState) else {
         return false
       }
