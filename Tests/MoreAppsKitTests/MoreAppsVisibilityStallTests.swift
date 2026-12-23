@@ -167,9 +167,8 @@
       // left to recheck then, which says nothing about the skipped wake-up.
       let resumedLate = !newContext && CACurrentMediaTime() - added >= cycle
       if visibility.isVisible(card) { seen = true }
-      guard seen || !resumedLate else {
-        print("skippedWakeUpDoesNotSpendTheRecoveryBudget: resumed late, not judged")
-        return
+      if !seen, resumedLate {
+        try Test.cancel("resumed after the sampled cycle ended, not judged")
       }
       while !seen, !ended, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(20))
@@ -222,9 +221,9 @@
       // A first check that really ran late is a stall of the new context, and
       // rightly spends its short budget.
       if !seen, firstCheckWasLate {
-        print("recheckArmedBeforeANewContextDoesNotSpendItsRecoveryBudget: first check ran late, not judged")
+        try Test.cancel("the first check ran late, not judged")
       }
-      #expect(seen || firstCheckWasLate)
+      #expect(seen)
     }
 
     // The opposite direction of the bound: a new context recovers again.
@@ -275,8 +274,9 @@
     // The clock moves only when a recheck wakes, so every sample is late by exactly
     // this much however the run is scheduled. A wake-up below the threshold keeps
     // its samples and the one cycle ends; one above it restarts the cycle each time.
-    @Test(arguments: [(0.04, false), (0.06, true)])
-    func onlyWakeUpsPastTheThresholdRestartSampling(lateness: CFTimeInterval, restarts: Bool) async throws {
+    @Test(arguments: [(-0.01, false), (0.01, true)])
+    func onlyWakeUpsPastTheThresholdRestartSampling(offset: CFTimeInterval, restarts: Bool) async throws {
+      let lateness = MoreAppsVisibility.stallThreshold + offset
       let (window, host) = makeHost()
       defer { window.isHidden = true }
       let cover = UIView(frame: host.bounds)
@@ -291,7 +291,7 @@
       var ended = false
       var checks = 0
       visibility.observeHosts(of: host) { [weak visibility, weak card] in
-        clock += 0.016 + lateness
+        clock += MoreAppsVisibility.recheckInterval + lateness
         Task { @MainActor in
           guard let visibility, let card else { return }
           checks += 1
@@ -315,6 +315,8 @@
         try await Task.sleep(for: .milliseconds(20))
       }
       #expect(ended != restarts, "checks: \(checks)")
+      // A run that timed out before enough rechecks has not shown a restart.
+      if restarts { #expect(checks >= 20) }
     }
 
     // A clock that jumps before every check makes every sample late without

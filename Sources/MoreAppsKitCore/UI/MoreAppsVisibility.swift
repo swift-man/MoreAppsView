@@ -20,9 +20,9 @@
     var isObserving: Bool { !observations.isEmpty }
     private var onChange: (@MainActor () -> Void)?
     private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
-    private static let recheckInterval: CFTimeInterval = 0.016
+    static let recheckInterval: CFTimeInterval = 0.016
     // A chosen value, not a measured one: three missed rechecks.
-    private static let stallThreshold: CFTimeInterval = 0.05
+    static let stallThreshold: CFTimeInterval = 0.05
     private let stallRecoveryLimit: CFTimeInterval
     private var stallRecoveryDeadline: CFTimeInterval?
     private var armedRecheckDue: CFTimeInterval?
