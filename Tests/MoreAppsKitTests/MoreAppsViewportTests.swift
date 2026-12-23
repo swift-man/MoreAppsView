@@ -251,9 +251,9 @@
       var events: [MoreAppsEvent] = []
       var deliveredLayerTime: CFTimeInterval?
       row.snapshotDidApply = { applied.signal() }
-      row.onEvent = {
+      row.onEvent = { [weak host] in
         events.append($0)
-        deliveredLayerTime = host.layer.convertTime(CACurrentMediaTime(), from: nil)
+        deliveredLayerTime = host?.layer.convertTime(CACurrentMediaTime(), from: nil)
         delivered.signal()
       }
       row.setApps([TestFixtures.app(platforms: [.current])])
