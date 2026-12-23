@@ -221,6 +221,38 @@
       #expect(loader.requests == [url, url])
     }
 
+    @Test
+    func bannerCardsShareOneHeight() async throws {
+      _ = NSApplication.shared
+      func app(_ id: String, name: String, subtitle: String?) -> MoreApp {
+        MoreApp(
+          id: id, bundleIdentifier: "sample.\(id)", name: name, subtitle: subtitle,
+          destinations: [.init(platform: .macOS, appStoreURL: TestFixtures.iOSStoreURL)],
+          sortOrder: id == "tall" ? 1 : 2)
+      }
+      let apps = [
+        app(
+          "tall", name: "A name long enough to wrap onto a second line",
+          subtitle: "A subtitle that also wraps onto two lines"),
+        app("short", name: "Short", subtitle: nil),
+      ]
+      let view = NSHostingView(rootView: MoreAppsView(apps: apps, imageLoader: Loader()))
+      let window = TestWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 700, height: 260),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      // Each card sizes its visibility probe to the card itself.
+      func probes(in element: NSView) -> [MacCardVisibility.Probe] {
+        if let probe = element as? MacCardVisibility.Probe { return [probe] }
+        return element.subviews.flatMap { probes(in: $0) }
+      }
+      try await wait(view) { probes(in: view).count == apps.count }
+      let heights = probes(in: view).map(\.frame.height)
+      #expect(heights.allSatisfy { $0 > 0 && $0 == heights[0] })
+    }
+
     private actor RetryProvider: MoreAppsProviding {
       private(set) var attempts = 0
 

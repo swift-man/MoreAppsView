@@ -55,7 +55,9 @@
           }
         }
         .padding(14)
+        // Fill the shelf so cards with shorter text match their neighbors.
         .frame(width: 304, alignment: .leading)
+        .frame(maxHeight: .infinity)
         .background(
           hovered ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.09),
           in: RoundedRectangle(cornerRadius: configuration.cardCornerRadius)
