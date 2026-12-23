@@ -246,7 +246,8 @@
       CATransaction.flush()
       if visibility.isVisible(card) { seen = true }
       let deadline = CACurrentMediaTime() + 30
-      while wakeUps == 0, CACurrentMediaTime() < deadline {
+      // A card that is already visible arms no recheck to wait for.
+      while !seen, wakeUps == 0, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(5))
       }
       // A late sample starts the budget, and the clock then runs past it.
