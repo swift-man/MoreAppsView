@@ -540,6 +540,11 @@ including start delays. Reverse playback samples from the current position
 and stops at the start boundary. A first overlap beyond this window
 can be missed. Changing the set of loops or replacing one restarts the window.
 Cards fully clipped by static geometry skip opacity-only polling.
+If the main thread stalls while a card is being sampled, sampling of all
+pending cards restarts so that a skipped part of a cycle is sampled again;
+this also renews the 60-second budget of finite effects. Such restarts stop
+10 seconds after the first stall until the next viewport, host or explicit
+refresh change.
 Removing a loop gives the remaining effects a fresh cycle.
 If a UIKit host adds, replaces, or removes an animation directly on a layer
 without changing a view property, call
