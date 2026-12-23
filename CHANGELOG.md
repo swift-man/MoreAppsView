@@ -6,6 +6,8 @@
 
 - Give macOS cards in a shelf one height, and start macOS headings, category
   titles and status notices on the same edge as the cards.
+- Record the impression of a card inside a repeating animation even when the
+  main thread stalls through the cycle in which the card becomes visible.
 
 ### Changed
 

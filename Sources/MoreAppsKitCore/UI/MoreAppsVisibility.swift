@@ -20,6 +20,9 @@
     var isObserving: Bool { !observations.isEmpty }
     private var onChange: (@MainActor () -> Void)?
     private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
+    private static let stallThreshold: CFTimeInterval = 0.05
+    private static let stallRecoveryLimit: CFTimeInterval = 10
+    private var stallRecoveryDeadline: CFTimeInterval?
 
     func resetSampling() {
       if sampling.count > 0 { sampling.removeAllObjects() }
@@ -33,6 +36,7 @@
       resetSampling()
       retry?.cancel()
       retry = nil
+      stallRecoveryDeadline = nil
       onChange = nil
     }
 
@@ -146,12 +150,25 @@
     // impression depends on an animated layer, including its start delay.
     private func recheckAnimation() {
       guard retry == nil else { return }
+      let scheduled = CACurrentMediaTime()
       retry = Task { @MainActor [weak self] in
         try? await Task.sleep(for: .milliseconds(16))
         guard !Task.isCancelled, let self else { return }
         retry = nil
+        restartSamplingAfterStall(since: scheduled)
         onChange?()
+        if retry == nil { stallRecoveryDeadline = nil }
       }
+    }
+
+    // A loop is sampled for one cycle. A stalled main actor skips phases of that
+    // cycle, so sample it again, but only for a bounded time after the first stall.
+    private func restartSamplingAfterStall(since scheduled: CFTimeInterval) {
+      let now = CACurrentMediaTime()
+      guard now - scheduled > Self.stallThreshold else { return }
+      let deadline = stallRecoveryDeadline ?? now + Self.stallRecoveryLimit
+      stallRecoveryDeadline = deadline
+      if now < deadline { resetSampling() }
     }
 
     func isVisible(_ card: UIView, appID: String? = nil) -> Bool {
