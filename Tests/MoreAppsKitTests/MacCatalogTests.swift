@@ -229,17 +229,19 @@
         if let probe = element as? MacCardVisibility.Probe { return [probe] }
         return element.subviews.flatMap { probes(in: $0) }
       }
-      func heights(tallOrder: Int) async throws -> [CGFloat] {
+      let name = "A name long enough to wrap onto a second line"
+      let subtitle = "A subtitle that also wraps onto two lines"
+      func heights(tallOrder: Int, subtitles: Bool = true) async throws -> [CGFloat] {
         let apps = [
           MoreApp(
-            id: "tall", bundleIdentifier: "sample.tall", name: "A name long enough to wrap onto a second line",
-            subtitle: "A subtitle that also wraps onto two lines",
+            id: "tall", bundleIdentifier: "sample.tall", name: name, subtitle: subtitle,
             destinations: [.init(platform: .macOS, appStoreURL: TestFixtures.iOSStoreURL)], sortOrder: tallOrder),
           MoreApp(
             id: "short", bundleIdentifier: "sample.short", name: "Short",
             destinations: [.init(platform: .macOS, appStoreURL: TestFixtures.iOSStoreURL)], sortOrder: 2),
         ]
-        let view = NSHostingView(rootView: MoreAppsView(apps: apps, imageLoader: Loader()))
+        let view = NSHostingView(
+          rootView: MoreAppsView(apps: apps, configuration: .init(showsSubtitle: subtitles), imageLoader: Loader()))
         let window = TestWindow(
           contentRect: NSRect(x: 0, y: 0, width: 700, height: 260),
           styleMask: [.borderless], backing: .buffered, defer: false)
@@ -254,6 +256,19 @@
       #expect(tallFirst.allSatisfy { $0 > 0 && $0 == tallFirst[0] })
       // A lazy row must not size itself from a shorter leading card.
       #expect(shortFirst == tallFirst)
+      // The reserved height must still hold the tall card's text. Measure it at the
+      // widest text column: 304 less 28 of padding, the 56 icon and its 12 spacing.
+      let text = NSHostingView(
+        rootView: VStack(alignment: .leading, spacing: 4) {
+          Text(name).font(.headline).lineLimit(2)
+          Text(subtitle).lineLimit(2)
+          Text(verbatim: "App Store").font(.footnote)
+        }
+        .frame(width: 208, alignment: .leading).fixedSize(horizontal: false, vertical: true))
+      // Wrapped lines can measure a fraction taller than reserved ones.
+      #expect(tallFirst[0] >= text.fittingSize.height + 28 - 1)
+      let withoutSubtitles = try await heights(tallOrder: 1, subtitles: false)
+      #expect(withoutSubtitles[0] < tallFirst[0])
     }
 
     private actor RetryProvider: MoreAppsProviding {
