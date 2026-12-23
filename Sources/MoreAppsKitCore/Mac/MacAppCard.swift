@@ -38,16 +38,31 @@
           .frame(width: 56, height: 56)
           .clipShape(RoundedRectangle(cornerRadius: 12))
           .accessibilityHidden(true)
+          // A lazy row sizes itself from its first card. Reserve the tallest
+          // text block so the height never depends on content or order.
           VStack(alignment: .leading, spacing: 4) {
-            Text(app.name).font(.headline).lineLimit(2)
-            if configuration.showsSubtitle, let subtitle = app.subtitle {
-              Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
+            Text(verbatim: " ").font(.headline).lineLimit(2, reservesSpace: true)
+            if configuration.showsSubtitle {
+              Text(verbatim: " ").lineLimit(2, reservesSpace: true)
             }
-            Text(verbatim: caption.action)
-              .font(.footnote)
-              .foregroundStyle(caption.available ? Color.accentColor : Color.secondary)
-              .lineLimit(2)
-              .accessibilityHidden(true)
+            Text(verbatim: " ").font(.footnote)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .hidden()
+          .overlay(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(app.name).font(.headline).lineLimit(2)
+              if configuration.showsSubtitle, let subtitle = app.subtitle {
+                Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
+              }
+              Text(verbatim: caption.action)
+                .font(.footnote)
+                .foregroundStyle(caption.available ? Color.accentColor : Color.secondary)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            }
+            // Wrapped lines can measure a fraction taller than the reserved ones.
+            .fixedSize(horizontal: false, vertical: true)
           }
           Spacer(minLength: 0)
           if caption.available {

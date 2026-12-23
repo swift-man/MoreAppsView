@@ -115,12 +115,12 @@
         let rows = MoreAppsSection.grouped(session.apps)
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 20) {
-            heading
-            status(session, provider)
+            alignedWithCards(heading)
+            alignedWithCards(status(session, provider))
             ForEach(rows, id: \.rowID) { row in
               VStack(alignment: .leading, spacing: 12) {
                 if let title = row.title {
-                  Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                  alignedWithCards(Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader))
                 }
                 shelf(row.apps, session)
               }
@@ -143,12 +143,19 @@
         .scrollPosition(id: $rowPosition, anchor: .center)
       } else if !session.apps.isEmpty || !configuration.hidesWhenEmpty {
         VStack(alignment: .leading) {
-          heading
+          alignedWithCards(heading)
           shelf(session.apps, session)
         }
       } else {
         Color.clear.frame(height: 0)
       }
+    }
+
+    // Shelves inset their cards. Start headings and notices on the same edge.
+    private func alignedWithCards(_ view: some View) -> some View {
+      view
+        .padding(.leading, configuration.contentInsets.leading)
+        .padding(.trailing, configuration.contentInsets.trailing)
     }
 
     @ViewBuilder private var heading: some View {

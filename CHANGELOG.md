@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Give macOS cards in a shelf one height, and start macOS headings, category
+  titles and status notices on the same edge as the cards.
+
 ### Changed
 
 - Size full-screen cards to their content, expose the next card on small
