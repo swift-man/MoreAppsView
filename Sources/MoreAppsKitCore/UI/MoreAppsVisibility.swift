@@ -46,7 +46,8 @@
       discardSamples()
     }
 
-    // The owner skipped the check a wake-up asked for, so nothing was sampled late.
+    // The owner ended the check a wake-up asked for, or skipped it. A later
+    // check must not measure its delay from that wake-up.
     func forgetWokenRecheck() {
       wokenRecheckDue = nil
     }
@@ -194,11 +195,13 @@
     // the owner may check on a later turn than the wake-up, or skip the check
     // while its row is hidden. The budget starts at the first stall and lasts
     // until the next sampling context, which also forgets a skipped wake-up.
+    // One wake-up checks several cards, so the due time stays until a sample is
+    // late or the owner ends the check.
     private func restartSamplingAfterStall() {
       guard let due = wokenRecheckDue else { return }
-      wokenRecheckDue = nil
       let now = now()
       guard now - due > Self.stallThreshold else { return }
+      wokenRecheckDue = nil
       let deadline = stallRecoveryDeadline ?? now + stallRecoveryLimit
       stallRecoveryDeadline = deadline
       if now < deadline { discardSamples() }

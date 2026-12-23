@@ -77,6 +77,45 @@
       #expect(seen)
     }
 
+    // One wake-up checks every card. A delay between two of them leaves the
+    // later card unsampled for a cycle just like a late wake-up does.
+    @Test
+    func delayBetweenTwoCardsOfOneCheckDoesNotSkipTheLaterCard() async throws {
+      let (window, host) = makeHost()
+      defer { window.isHidden = true }
+      let steady = UIView(frame: host.bounds)
+      let card = UIView(frame: host.bounds)
+      host.addSubview(steady)
+      host.addSubview(card)
+      let visibility = MoreAppsVisibility()
+      let cycle: CFTimeInterval = 0.6
+      var seen = false
+      var delayed = false
+      var ended = false
+      visibility.observeHosts(of: host) { [weak visibility, weak steady, weak card] in
+        let delay = delayed ? 0 : cycle + 0.05
+        delayed = true
+        Task { @MainActor in
+          guard let visibility, let steady, let card else { return }
+          // The first card is checked on time and needs no further recheck.
+          _ = visibility.isVisible(steady)
+          try? await Task.sleep(for: .seconds(delay))
+          if visibility.isVisible(card) { seen = true }
+          ended = !visibility.hasPendingRecheck
+          // The owner ends every check like this.
+          visibility.forgetWokenRecheck()
+        }
+      }
+      card.layer.add(lateFade(cycle: cycle), forKey: "entrance")
+      CATransaction.flush()
+      if visibility.isVisible(card) { seen = true }
+      let deadline = CACurrentMediaTime() + 30
+      while !seen, !ended, CACurrentMediaTime() < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(seen)
+    }
+
     // While its row is hidden the owner skips the check a wake-up asks for.
     // That old wake-up must not count as a stall once the row is shown again.
     // The owner either gets a new sampling context or just resumes checking.
