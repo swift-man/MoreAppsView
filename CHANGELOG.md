@@ -11,8 +11,6 @@
 
 ### Changed
 
-- Size full-screen cards to their content, expose the next card on small
-  screens, and distinguish loading, saved, empty and failed catalogs.
 - `MoreAppsPlatform` gains `.macOS`. A `switch` over it without a default
   branch needs `case .macOS:` even when building only for iOS or tvOS.
 
@@ -20,7 +18,9 @@
 
 - Add SwiftUI and UIKit full-screen catalogs with localized category rows,
   initial app targeting, tvOS focus artwork, and offline fallback for public
-  HTTPS catalogs. The existing banner and array format remain supported.
+  HTTPS catalogs. Cards size to their content, small screens expose the next
+  card, and loading, saved, empty and failed catalogs are told apart. The
+  existing banner and array format remain supported.
   The screen URL initializers keep the last successful response in the app's
   Caches directory, so do not use them for private catalogs.
 - Support macOS 26 with a SwiftUI banner and category rows, pointer hover,
