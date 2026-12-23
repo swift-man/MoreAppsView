@@ -2,23 +2,32 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Fixed
 
-- Give macOS cards in a shelf one height, and start macOS headings, category
-  titles and status notices on the same edge as the cards.
 - Record the impression of a card inside a repeating animation even when the
   main thread stalls through the cycle in which the card becomes visible.
 
 ### Changed
 
-- Size full-screen cards to their content, expose the next card on small
-  screens, and distinguish loading, saved, empty and failed catalogs.
+- `MoreAppsPlatform` gains `.macOS`. A `switch` over it without a default
+  branch needs `case .macOS:` even when building only for iOS or tvOS.
 
 ### Added
 
 - Add SwiftUI and UIKit full-screen catalogs with localized category rows,
   initial app targeting, tvOS focus artwork, and offline fallback for public
-  HTTPS catalogs. The existing banner and array format remain supported.
+  HTTPS catalogs. Cards size to their content, small screens expose the next
+  card, and loading, saved, empty and failed catalogs are told apart. The
+  existing banner and array format remain supported. Older releases read
+  only the array format, so serve a version 1 catalog at a new URL.
+  The screen URL initializers keep the last successful response in the app's
+  Caches directory, so do not use them for private catalogs.
+- Support macOS 26 with a SwiftUI banner and category rows, pointer hover,
+  keyboard focus, and `NSWorkspace` deep links that fall back to the App Store.
+  Older releases cannot decode a catalog that contains `macOS` entries, so
+  serve the expanded catalog at a new URL until all clients are updated.
 
 ## [0.3.0] - 2026-12-19
 
