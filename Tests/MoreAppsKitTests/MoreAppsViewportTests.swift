@@ -249,9 +249,11 @@
       let applied = AsyncTestSignal()
       let delivered = AsyncTestSignal()
       var events: [MoreAppsEvent] = []
+      var deliveredLayerTime: CFTimeInterval?
       row.snapshotDidApply = { applied.signal() }
       row.onEvent = {
         events.append($0)
+        deliveredLayerTime = host.layer.convertTime(CACurrentMediaTime(), from: nil)
         delivered.signal()
       }
       row.setApps([TestFixtures.app(platforms: [.current])])
@@ -308,8 +310,11 @@
       host.layer.timeOffset = 0
       host.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
       await delivered.wait()
-      // A repeating fade can be back in its transparent half by the time this resumes.
-      if transition != .repeatingFade {
+      if transition == .repeatingFade {
+        // A repeating fade can be back in its transparent half by the time this resumes,
+        // so check that delivery came after the first 0.3 s transparent half instead.
+        #expect((deliveredLayerTime ?? 0) - pausedTime >= 0.3)
+      } else {
         #expect((target.layer.presentation() ?? target.layer).opacity > 0)
       }
       #expect(events == [.impression(appID: "sample")])
