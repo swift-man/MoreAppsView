@@ -20,7 +20,8 @@
   initial app targeting, tvOS focus artwork, and offline fallback for public
   HTTPS catalogs. Cards size to their content, small screens expose the next
   card, and loading, saved, empty and failed catalogs are told apart. The
-  existing banner and array format remain supported.
+  existing banner and array format remain supported. Older releases read
+  only the array format, so serve a version 1 catalog at a new URL.
   The screen URL initializers keep the last successful response in the app's
   Caches directory, so do not use them for private catalogs.
 - Support macOS 26 with a SwiftUI banner and category rows, pointer hover,
