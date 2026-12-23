@@ -261,7 +261,7 @@
       let column = MacAppCard.width - 2 * MacAppCard.padding - MacAppCard.iconSize - MacAppCard.spacing
       let text = NSHostingView(
         rootView: MacAppCardText(
-          name: name, subtitle: subtitle, reservesSubtitle: true, action: "App Store", available: true
+          name: name, subtitle: subtitle, showsSubtitle: true, action: "App Store", available: true
         )
         .content.frame(width: column, alignment: .leading))
       // Wrapped lines can measure a fraction taller than reserved ones.

@@ -43,8 +43,8 @@
           .clipShape(RoundedRectangle(cornerRadius: 12))
           .accessibilityHidden(true)
           MacAppCardText(
-            name: app.name, subtitle: configuration.showsSubtitle ? app.subtitle : nil,
-            reservesSubtitle: configuration.showsSubtitle, action: caption.action, available: caption.available)
+            name: app.name, subtitle: app.subtitle, showsSubtitle: configuration.showsSubtitle,
+            action: caption.action, available: caption.available)
           Spacer(minLength: 0)
           if caption.available {
             Image(systemName: "arrow.up.right").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -81,7 +81,7 @@
   struct MacAppCardText: View {
     let name: String
     let subtitle: String?
-    let reservesSubtitle: Bool
+    let showsSubtitle: Bool
     let action: String
     let available: Bool
 
@@ -90,7 +90,7 @@
       // text block so the height never depends on content or order.
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: " ").font(.headline).lineLimit(2, reservesSpace: true)
-        if reservesSubtitle {
+        if showsSubtitle {
           Text(verbatim: " ").lineLimit(2, reservesSpace: true)
         }
         Text(verbatim: " ").font(.footnote)
@@ -103,7 +103,8 @@
     var content: some View {
       VStack(alignment: .leading, spacing: 4) {
         Text(name).font(.headline).lineLimit(2)
-        if let subtitle {
+        // Never show more than the body reserved.
+        if showsSubtitle, let subtitle {
           Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
         }
         Text(verbatim: action)
