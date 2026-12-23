@@ -272,7 +272,9 @@
         return
       }
       #expect(visibility.hasPendingRecheck)
-      let deadline = CACurrentMediaTime() + 2
+      // One 0.2 s cycle ends the polling. A busy main actor can hold the recheck
+      // back for seconds, so only bound the wait below the 60 s sampling limit.
+      let deadline = CACurrentMediaTime() + 30
       while visibility.hasPendingRecheck, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(20))
       }

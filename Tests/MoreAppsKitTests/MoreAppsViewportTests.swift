@@ -308,7 +308,10 @@
       host.layer.timeOffset = 0
       host.layer.beginTime = host.layer.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
       await delivered.wait()
-      #expect((target.layer.presentation() ?? target.layer).opacity > 0)
+      // A repeating fade can be back in its transparent half by the time this resumes.
+      if transition != .repeatingFade {
+        #expect((target.layer.presentation() ?? target.layer).opacity > 0)
+      }
       #expect(events == [.impression(appID: "sample")])
     }
 
