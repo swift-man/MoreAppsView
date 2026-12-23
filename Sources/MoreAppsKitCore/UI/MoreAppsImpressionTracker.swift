@@ -90,7 +90,8 @@
     }
 
     private func checkVisibleCards() {
-      // A check that samples nothing must not leave its wake-up to a later one.
+      // Every check ends its wake-up, whether it sampled cards or returned early.
+      // A later check must not measure its delay from it.
       defer { visibility.forgetWokenRecheck() }
       guard let row, row.window != nil, let collectionView, sessionID == store.dataSessionID else { return }
       observeHosts(of: row)

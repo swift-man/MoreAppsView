@@ -21,6 +21,7 @@
     private var onChange: (@MainActor () -> Void)?
     private let sampling = NSMapTable<UIView, MoreAppsAnimationSampling>.weakToStrongObjects()
     private static let recheckInterval: CFTimeInterval = 0.016
+    // A chosen value, not a measured one: three missed rechecks.
     private static let stallThreshold: CFTimeInterval = 0.05
     private let stallRecoveryLimit: CFTimeInterval
     private var stallRecoveryDeadline: CFTimeInterval?
@@ -64,6 +65,7 @@
       resetSampling()
       retry?.cancel()
       retry = nil
+      armedRecheckDue = nil
       onChange = nil
     }
 
@@ -170,6 +172,7 @@
       guard onChange != nil else { return }
       retry?.cancel()
       retry = nil
+      armedRecheckDue = nil
       recheckAnimation()
     }
 

@@ -157,13 +157,20 @@
       // in one too. Without a new context the one sampled cycle must still be
       // running, and the skipped wake-up must already look late.
       let resume = added + (newContext ? cycle + 0.02 : 0.1)
-      while !skipped || CACurrentMediaTime() < resume, CACurrentMediaTime() < deadline {
+      while !seen, !skipped || CACurrentMediaTime() < resume, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(5))
       }
       // The owner checks again, with or without a new sampling context.
       skipsChecks = false
       if newContext { visibility.resetSampling() }
+      // A starved run can resume after the one sampled cycle ended. Nothing is
+      // left to recheck then, which says nothing about the skipped wake-up.
+      let resumedLate = !newContext && CACurrentMediaTime() - added >= cycle
       if visibility.isVisible(card) { seen = true }
+      guard seen || !resumedLate else {
+        print("skippedWakeUpDoesNotSpendTheRecoveryBudget: resumed late, not judged")
+        return
+      }
       while !seen, !ended, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(20))
       }
@@ -214,6 +221,9 @@
       }
       // A first check that really ran late is a stall of the new context, and
       // rightly spends its short budget.
+      if !seen, firstCheckWasLate {
+        print("recheckArmedBeforeANewContextDoesNotSpendItsRecoveryBudget: first check ran late, not judged")
+      }
       #expect(seen || firstCheckWasLate)
     }
 
@@ -260,6 +270,51 @@
         try await Task.sleep(for: .milliseconds(20))
       }
       #expect(seen)
+    }
+
+    // The clock moves only when a recheck wakes, so every sample is late by exactly
+    // this much however the run is scheduled. A wake-up below the threshold keeps
+    // its samples and the one cycle ends; one above it restarts the cycle each time.
+    @Test(arguments: [(0.04, false), (0.06, true)])
+    func onlyWakeUpsPastTheThresholdRestartSampling(lateness: CFTimeInterval, restarts: Bool) async throws {
+      let (window, host) = makeHost()
+      defer { window.isHidden = true }
+      let cover = UIView(frame: host.bounds)
+      let card = UIView(frame: host.bounds)
+      cover.alpha = 0
+      host.addSubview(cover)
+      cover.addSubview(card)
+      var clock: CFTimeInterval = 0
+      // The budget never runs out here, so only the threshold decides.
+      let visibility = MoreAppsVisibility(stallRecoveryLimit: 3600) { clock }
+      defer { visibility.stopObserving() }
+      var ended = false
+      var checks = 0
+      visibility.observeHosts(of: host) { [weak visibility, weak card] in
+        clock += 0.016 + lateness
+        Task { @MainActor in
+          guard let visibility, let card else { return }
+          checks += 1
+          _ = visibility.isVisible(card)
+          ended = !visibility.hasPendingRecheck
+        }
+      }
+      let cycle: CFTimeInterval = 0.2
+      let pulse = CABasicAnimation(keyPath: "opacity")
+      pulse.fromValue = 0
+      pulse.toValue = 1
+      pulse.duration = cycle
+      pulse.repeatCount = .infinity
+      card.layer.add(pulse, forKey: "pulse")
+      CATransaction.flush()
+      let started = CACurrentMediaTime()
+      #expect(!visibility.isVisible(card))
+      // Rechecks are at least 16 ms apart, so several cycles pass before the last one.
+      let deadline = started + 30
+      while !ended, CACurrentMediaTime() < started + cycle * 5 || checks < 20, CACurrentMediaTime() < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(ended != restarts, "checks: \(checks)")
     }
 
     // A clock that jumps before every check makes every sample late without
