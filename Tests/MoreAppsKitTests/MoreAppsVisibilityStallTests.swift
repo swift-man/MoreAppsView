@@ -7,12 +7,13 @@
 //
 
 #if canImport(UIKit)
-  import MoreAppsKit
   import Testing
   import UIKit
 
   @testable import MoreAppsKitCore
 
+  // These tests reproduce a stalled main actor by checking late or by injecting
+  // a clock. Holding the main actor for a whole cycle would stall other suites too.
   @MainActor
   @Suite(.serialized)
   struct MoreAppsVisibilityStallTests {
@@ -36,8 +37,9 @@
 
     // The owner checks on a later turn than the wake-up. Delaying that check
     // leaves a whole cycle unsampled without holding the main actor.
-    @Test
-    func lateCheckDoesNotSkipTheVisiblePhaseOfALoop() async throws {
+    // An unrelated check can run after the recheck is due but before it wakes.
+    @Test(arguments: [false, true])
+    func lateCheckDoesNotSkipTheVisiblePhaseOfALoop(extraCheckBeforeWake: Bool) async throws {
       let (window, host) = makeHost()
       defer { window.isHidden = true }
       let card = UIView(frame: host.bounds)
@@ -61,6 +63,13 @@
       card.layer.add(lateFade(cycle: cycle), forKey: "entrance")
       CATransaction.flush()
       #expect(!visibility.isVisible(card))
+      if extraCheckBeforeWake {
+        // Hold the main actor past the due time so the recheck cannot wake first.
+        let due = CACurrentMediaTime() + 0.03
+        while CACurrentMediaTime() < due {}
+        #expect(visibility.hasPendingRecheck)
+        #expect(!visibility.isVisible(card))
+      }
       let deadline = CACurrentMediaTime() + 30
       while !seen, !ended, CACurrentMediaTime() < deadline {
         try await Task.sleep(for: .milliseconds(20))
@@ -68,39 +77,54 @@
       #expect(seen)
     }
 
+    // While its row is hidden the owner skips the check a wake-up asks for.
+    // That old wake-up must not count as a stall once the row is shown again.
     @Test
-    func stalledMainActorStillDeliversTheImpressionOfALoopingCell() async throws {
+    func skippedWakeUpDoesNotSpendTheRecoveryBudgetOfTheNextContext() async throws {
       let (window, host) = makeHost()
       defer { window.isHidden = true }
-      let row = MoreAppsView(configuration: .init(showsTitle: false))
-      row.frame = host.bounds
-      host.isHidden = true
-      host.addSubview(row)
-      let applied = AsyncTestSignal()
-      let delivered = AsyncTestSignal()
-      var events: [MoreAppsEvent] = []
-      row.snapshotDidApply = { applied.signal() }
-      row.onEvent = {
-        events.append($0)
-        delivered.signal()
+      let card = UIView(frame: host.bounds)
+      host.addSubview(card)
+      let cycle: CFTimeInterval = 0.6
+      // Shorter than the late check below, so a budget spent early has run out by then.
+      let visibility = MoreAppsVisibility(stallRecoveryLimit: 0.3)
+      var seen = false
+      var ended = false
+      var skipsChecks = true
+      var skipped = false
+      var delayed = false
+      visibility.observeHosts(of: host) { [weak visibility, weak card] in
+        guard !skipsChecks else {
+          skipped = true
+          return
+        }
+        let delay = delayed ? 0 : cycle + 0.05
+        delayed = true
+        Task { @MainActor in
+          try? await Task.sleep(for: .seconds(delay))
+          guard let visibility, let card else { return }
+          if visibility.isVisible(card) { seen = true }
+          ended = !visibility.hasPendingRecheck
+        }
       }
-      row.setApps([TestFixtures.app(platforms: [.current])])
-      await applied.wait()
-      row.layoutIfNeeded()
-      await row.waitForPendingImpressions()
-      let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
-      let cell = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)))
-      let fade = lateFade(cycle: 0.3)
-      fade.beginTime = cell.layer.convertTime(CACurrentMediaTime(), from: nil)
-      cell.layer.add(fade, forKey: "entrance")
-      host.isHidden = false
+      card.layer.add(lateFade(cycle: cycle), forKey: "entrance")
       CATransaction.flush()
-      // Let the tracker start its one cycle, then hold the main actor past it.
-      try await Task.sleep(for: .milliseconds(60))
-      let stallEnd = CACurrentMediaTime() + fade.duration + 0.05
-      while CACurrentMediaTime() < stallEnd {}
-      await delivered.wait()
-      #expect(events == [.impression(appID: "sample")])
+      let added = CACurrentMediaTime()
+      #expect(!visibility.isVisible(card))
+      let deadline = CACurrentMediaTime() + 30
+      // Show the row early in the second cycle, so that both this check and the
+      // late one a cycle later fall in a transparent half.
+      while !skipped || CACurrentMediaTime() < added + cycle + 0.02, CACurrentMediaTime() < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      // Showing the row starts a new sampling context, then the owner checks again.
+      skipsChecks = false
+      visibility.resetSampling()
+      if visibility.isVisible(card) { seen = true }
+      while !seen, !ended, CACurrentMediaTime() < deadline {
+        try await Task.sleep(for: .milliseconds(20))
+      }
+      #expect(seen)
     }
 
     // A clock that jumps before every check makes every sample late without

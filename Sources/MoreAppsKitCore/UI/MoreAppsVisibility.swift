@@ -24,7 +24,7 @@
     private static let stallThreshold: CFTimeInterval = 0.05
     private let stallRecoveryLimit: CFTimeInterval
     private var stallRecoveryDeadline: CFTimeInterval?
-    private var sampleDue: CFTimeInterval?
+    private var wokenRecheckDue: CFTimeInterval?
 
     private let now: @MainActor () -> CFTimeInterval
 
@@ -38,6 +38,7 @@
     // A new sampling context also gets a new stall recovery budget.
     func resetSampling() {
       stallRecoveryDeadline = nil
+      wokenRecheckDue = nil
       discardSamples()
     }
 
@@ -53,7 +54,6 @@
       resetSampling()
       retry?.cancel()
       retry = nil
-      sampleDue = nil
       onChange = nil
     }
 
@@ -167,23 +167,27 @@
     // impression depends on an animated layer, including its start delay.
     private func recheckAnimation() {
       guard retry == nil else { return }
-      sampleDue = now() + Self.recheckInterval
+      let due = now() + Self.recheckInterval
       retry = Task { @MainActor [weak self] in
         try? await Task.sleep(for: .seconds(Self.recheckInterval))
         guard !Task.isCancelled, let self else { return }
         retry = nil
+        // Only the check this wake-up asks for may judge its delay. An earlier,
+        // unrelated check must not consume the due time.
+        wokenRecheckDue = due
         onChange?()
       }
     }
 
     // A loop is sampled for one cycle. A stalled main actor skips phases of that
     // cycle, so sample it again. Judge the delay when a sample is taken, because
-    // the owner may check on a later turn than the wake-up. The budget starts at
-    // the first stall and lasts until the next sampling context.
+    // the owner may check on a later turn than the wake-up, or skip the check
+    // while its row is hidden. The budget starts at the first stall and lasts
+    // until the next sampling context, which also forgets a skipped wake-up.
     private func restartSamplingAfterStall() {
+      guard let due = wokenRecheckDue else { return }
+      wokenRecheckDue = nil
       let now = now()
-      guard let due = sampleDue, now >= due else { return }
-      sampleDue = nil
       guard now - due > Self.stallThreshold else { return }
       let deadline = stallRecoveryDeadline ?? now + stallRecoveryLimit
       stallRecoveryDeadline = deadline
