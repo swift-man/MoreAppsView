@@ -6,8 +6,6 @@
 
 ### Fixed
 
-- Give macOS cards in a shelf one height, and start macOS headings, category
-  titles and status notices on the same edge as the cards.
 - Record the impression of a card inside a repeating animation even when the
   main thread stalls through the cycle in which the card becomes visible.
 
@@ -23,8 +21,12 @@
 - Add SwiftUI and UIKit full-screen catalogs with localized category rows,
   initial app targeting, tvOS focus artwork, and offline fallback for public
   HTTPS catalogs. The existing banner and array format remain supported.
+  The screen URL initializers keep the last successful response in the app's
+  Caches directory, so do not use them for private catalogs.
 - Support macOS 26 with a SwiftUI banner and category rows, pointer hover,
   keyboard focus, and `NSWorkspace` deep links that fall back to the App Store.
+  Older releases cannot decode a catalog that contains `macOS` entries, so
+  serve the expanded catalog at a new URL until all clients are updated.
 
 ## [0.3.0] - 2026-12-19
 
