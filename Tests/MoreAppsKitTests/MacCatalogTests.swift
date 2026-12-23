@@ -256,19 +256,57 @@
       #expect(tallFirst.allSatisfy { $0 > 0 && $0 == tallFirst[0] })
       // A lazy row must not size itself from a shorter leading card.
       #expect(shortFirst == tallFirst)
-      // The reserved height must still hold the tall card's text. Measure it at the
-      // widest text column: 304 less 28 of padding, the 56 icon and its 12 spacing.
+      // The reserved height must still hold the tall card's text. Measure the card's
+      // own text column at its widest: the card less its padding, icon and spacing.
+      let column = MacAppCard.width - 2 * MacAppCard.padding - MacAppCard.iconSize - MacAppCard.spacing
       let text = NSHostingView(
-        rootView: VStack(alignment: .leading, spacing: 4) {
-          Text(name).font(.headline).lineLimit(2)
-          Text(subtitle).lineLimit(2)
-          Text(verbatim: "App Store").font(.footnote)
-        }
-        .frame(width: 208, alignment: .leading).fixedSize(horizontal: false, vertical: true))
+        rootView: MacAppCardText(
+          name: name, subtitle: subtitle, reservesSubtitle: true, action: "App Store", available: true
+        )
+        .content.frame(width: column, alignment: .leading))
       // Wrapped lines can measure a fraction taller than reserved ones.
-      #expect(tallFirst[0] >= text.fittingSize.height + 28 - 1)
+      #expect(tallFirst[0] >= text.fittingSize.height + 2 * MacAppCard.padding - 1)
       let withoutSubtitles = try await heights(tallOrder: 1, subtitles: false)
       #expect(withoutSubtitles[0] < tallFirst[0])
+    }
+
+    @Test(arguments: [false, true])
+    func headingStartsOnTheCardEdge(catalog: Bool) async throws {
+      _ = NSApplication.shared
+      var configuration = MoreAppsConfiguration.default
+      configuration.contentInsets = .init(top: 8, leading: 44, bottom: 8, trailing: 6)
+      let apps = [TestFixtures.app(id: "desktop", platforms: [.macOS])]
+      let root =
+        catalog
+        ? MoreAppsView(
+          provider: StaticMoreAppsProvider(apps: apps), focusedAppID: nil, configuration: configuration,
+          imageLoader: Loader(), onEvent: nil)
+        : MoreAppsView(apps: apps, configuration: configuration, imageLoader: Loader())
+      let view = NSHostingView(rootView: root)
+      let window = TestWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 640, height: 360),
+        styleMask: [.borderless], backing: .buffered, defer: false)
+      window.contentView = view
+      defer { window.orderOut(nil); window.contentView = nil }
+      window.orderFrontRegardless()
+      func probe(in element: NSView) -> MacCardVisibility.Probe? {
+        (element as? MacCardVisibility.Probe) ?? element.subviews.lazy.compactMap { probe(in: $0) }.first
+      }
+      try await wait(view) { probe(in: view) != nil }
+      let card = try #require(probe(in: view))
+      let frame = card.convert(card.bounds, to: view)
+      // SwiftUI text has no AppKit view. Find the heading's ink in a rendering instead.
+      let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+      let top = view.isFlipped ? frame.minY : view.bounds.height - frame.maxY
+      let rows = 0..<Int((top * scale).rounded(.down))
+      let ink = (0..<bitmap.pixelsWide).first { x in
+        rows.contains { (bitmap.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.5 }
+      }
+      let start = CGFloat(try #require(ink)) / scale
+      // Glyphs keep a small side bearing inside the text's frame.
+      #expect(abs(start - frame.minX) <= 3)
     }
 
     private actor RetryProvider: MoreAppsProviding {

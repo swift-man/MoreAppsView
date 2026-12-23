@@ -151,11 +151,13 @@
       }
     }
 
-    // Shelves inset their cards. Start headings and notices on the same edge.
+    // The one inset around a shelf's cards. Headings and notices share its edges.
+    private var cardInsets: EdgeInsets { configuration.contentInsets }
+
     private func alignedWithCards(_ view: some View) -> some View {
       view
-        .padding(.leading, configuration.contentInsets.leading)
-        .padding(.trailing, configuration.contentInsets.trailing)
+        .padding(.leading, cardInsets.leading)
+        .padding(.trailing, cardInsets.trailing)
     }
 
     @ViewBuilder private var heading: some View {
@@ -204,7 +206,7 @@
               .id(app.id)
             }
           }
-          .padding(configuration.contentInsets)
+          .padding(cardInsets)
         }
         .fixedSize(horizontal: false, vertical: true)
         .task(id: initialTarget) {
