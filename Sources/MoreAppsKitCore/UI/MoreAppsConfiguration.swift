@@ -12,7 +12,7 @@
   import UIKit
 #endif
 
-/// Visual and behavioral options for ``MoreAppsView``.
+/// Visual and behavioral options for the package's banner and full-screen views.
 public struct MoreAppsConfiguration: Equatable {
   #if os(macOS)
     /// Native SwiftUI content insets.

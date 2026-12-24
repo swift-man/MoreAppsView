@@ -17,375 +17,141 @@
   @MainActor
   @Suite(.serialized)
   struct MoreAppsViewTests {
-    #if os(tvOS)
+    #if os(iOS)
       @Test
-      func testTVOSFocusUpdatesTheHostOwnedBackgroundView() async {
-        let image = UIImage(systemName: "sparkles")!
-        let backgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { _, _ in image }
+      func testHidesWhenEmptyAndShowsWhenDisplayable() async {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: true)
         )
-        let view = MoreAppsView()
-        view.focusedBackgroundView = backgroundView
-        view.setApps([
-          TestFixtures.app(
-            platforms: [.tvOS],
-            backgroundImageURL: TestFixtures.backgroundImageURL
-          )
-        ])
+
+        #expect(view.isHidden)
+
+        view.setApps([TestFixtures.app(platforms: [.iOS])])
         await Task.yield()
 
-        view.updateFocusedApp(at: IndexPath(item: 0, section: 0))
-        await waitForImageRequestToFinish(in: backgroundView)
-
-        #expect(backgroundView.displayedAppID == "sample")
-        #expect(backgroundView.displayedImage === image)
-
-        let replacementBackgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { _, _ in image }
-        )
-        view.focusedBackgroundView = replacementBackgroundView
-        await waitForImageRequestToFinish(in: replacementBackgroundView)
-        #expect(backgroundView.displayedImage == nil)
-        #expect(replacementBackgroundView.displayedAppID == "sample")
-
-        view.focusedBackgroundView = replacementBackgroundView
-        #expect(replacementBackgroundView.displayedAppID == "sample")
-
-        view.updateFocusedApp(at: nil)
-        await Task.yield()
-        #expect(replacementBackgroundView.displayedImage == nil)
+        #expect(!view.isHidden)
       }
 
       @Test
-      func testTVOSFocusUsesTheTVOSDestinationBackground() async {
-        let iOSBackgroundURL = URL(
-          string: "https://example.com/ios-background.png"
-        )!
-        let tvOSBackgroundURL = URL(
-          string: "https://example.com/tvos-background.png"
-        )!
-        let image = UIImage(systemName: "sparkles")!
-        var requestedURL: URL?
-        let backgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { url, _ in
-            requestedURL = url
-            return image
-          }
+      func testCanRemainVisibleWhenEmpty() {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: false)
         )
+
+        #expect(!view.isHidden)
+      }
+
+      @Test
+      func testConfigurationChangesAreAppliedAfterCreation() {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: true)
+        )
+
+        #expect(view.isHidden)
+
+        view.update(
+          configuration: .init(
+            showsTitle: false,
+            hidesWhenEmpty: false,
+            cardSpacing: 24,
+            maximumNumberOfItems: 1,
+            showsSubtitle: false
+          )
+        )
+
+        #expect(!view.isHidden)
+      }
+
+      @Test
+      func testUpdatingImageLoaderReconfiguresVisibleCards() async {
+        let initialLoader = ImageLoaderProbe()
+        let replacementLoader = ImageLoaderProbe()
+        let iconURL = URL(string: "https://example.com/icon.png")!
         let app = MoreApp(
-          id: "sample",
-          bundleIdentifier: "com.example.sample",
-          name: "Sample",
-          subtitle: "Subtitle",
+          id: "image",
+          bundleIdentifier: "com.example.image",
+          name: "Image",
+          iconURL: iconURL,
           destinations: [
             MoreAppDestination(
-              platform: .iOS,
-              appStoreURL: TestFixtures.iOSStoreURL,
-              backgroundImageURL: iOSBackgroundURL
-            ),
-            MoreAppDestination(
-              platform: .tvOS,
-              appStoreURL: TestFixtures.tvOSStoreURL,
-              backgroundImageURL: tvOSBackgroundURL
-            ),
+              platform: .current,
+              appStoreURL: TestFixtures.iOSStoreURL
+            )
           ],
           sortOrder: 0
         )
-        let view = MoreAppsView()
-        view.focusedBackgroundView = backgroundView
+        let view = MoreAppsView(
+          configuration: .default,
+          opener: DefaultMoreAppsOpener.shared,
+          imageLoader: initialLoader
+        )
+        view.frame = CGRect(x: 0, y: 0, width: 1_024, height: 220)
         view.setApps([app])
-        await Task.yield()
 
-        view.updateFocusedApp(at: IndexPath(item: 0, section: 0))
-        await waitForImageRequestToFinish(in: backgroundView)
+        for _ in 0..<3 {
+          view.setNeedsLayout()
+          view.layoutIfNeeded()
+          await Task.yield()
+        }
+        await initialLoader.waitForRequest()
 
-        #expect(backgroundView.displayedAppID == "sample")
-        #expect(requestedURL == tvOSBackgroundURL)
+        view.update(imageLoader: replacementLoader)
+        await replacementLoader.waitForRequest()
+
+        #expect(initialLoader.requestedURLs == [iconURL])
+        #expect(replacementLoader.requestedURLs == [iconURL])
       }
 
       @Test
-      func testTVOSNewCatalogSessionRetriesTheSameFocusedArtwork() async {
-        let image = UIImage(systemName: "sparkles")!
-        var requestCount = 0
-        var failureCount = 0
-        let backgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { _, _ in
-            requestCount += 1
-            if requestCount == 1 {
-              throw MoreAppsImageLoadingError.decodingFailed
-            }
-            return image
-          }
+      func testVisibleViewHidesAfterCatalogBecomesEmpty() async {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: true)
         )
-        backgroundView.onImageLoadingFailure = { _, _ in
-          failureCount += 1
-        }
-        let app = TestFixtures.app(
-          platforms: [.tvOS],
-          backgroundImageURL: TestFixtures.backgroundImageURL
-        )
-        let view = MoreAppsView()
-        view.focusedBackgroundView = backgroundView
-        view.setApps([app])
+
+        view.setApps([TestFixtures.app(platforms: [.current])])
         await Task.yield()
-        view.updateFocusedApp(at: IndexPath(item: 0, section: 0))
+        #expect(!view.isHidden)
 
-        await waitForImageRequestToFinish(in: backgroundView)
-        #expect(requestCount == 1)
-        #expect(failureCount == 1)
-        #expect(backgroundView.displayedImage == nil)
-
-        view.setApps([app])
-        await waitForImageRequestToFinish(in: backgroundView)
-
-        #expect(requestCount == 2)
-        #expect(backgroundView.displayedAppID == app.id)
-        #expect(backgroundView.displayedImage === image)
+        view.setApps([])
+        await Task.yield()
+        #expect(view.isHidden)
       }
 
       @Test
-      func testTVOSViewDeinitClearsItsHostOwnedBackground() async {
-        let image = UIImage(systemName: "sparkles")!
-        let backgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { _, _ in image }
+      func testProviderLoadDisplaysCurrentPlatformCatalog() async {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: true)
         )
-        var view: MoreAppsView? = MoreAppsView()
-        weak let weakView = view
-        view?.focusedBackgroundView = backgroundView
-        view?.setApps([
-          TestFixtures.app(
-            platforms: [.tvOS],
-            backgroundImageURL: TestFixtures.backgroundImageURL
-          )
-        ])
+        let provider = StaticMoreAppsProvider(
+          apps: [TestFixtures.app(platforms: [.current])]
+        )
+
+        await view.load(using: provider)
         await Task.yield()
-        view?.updateFocusedApp(at: IndexPath(item: 0, section: 0))
 
-        await waitForImageRequestToFinish(in: backgroundView)
-        #expect(backgroundView.displayedImage === image)
-
-        let didDetach = AsyncTestSignal()
-        var detachmentSucceeded = false
-        backgroundView.ownerDetachmentDidFinish = { succeeded in
-          detachmentSucceeded = succeeded
-          didDetach.signal()
-        }
-        view = nil
-
-        #expect(weakView == nil)
-        await didDetach.wait()
-        #expect(detachmentSucceeded)
-        #expect(backgroundView.displayedAppID == nil)
-        #expect(backgroundView.displayedImage == nil)
-        #expect(backgroundView.dimmingOpacity == 0)
+        #expect(!view.isHidden)
       }
 
       @Test
-      func testTVOSStaleViewDeinitDoesNotClearReassignedBackground() async {
-        let image = UIImage(systemName: "sparkles")!
-        let backgroundView = MoreAppsFocusedBackgroundView(
-          maximumPixelSize: 1_920,
-          dimmingAlpha: 0.46,
-          transitionDuration: 0,
-          reduceMotionEnabled: { true },
-          transitionPerformer: { _, _, changes in changes() },
-          imageProvider: { _, _ in image }
+      func testReloadReusesProviderAndIsANoOpBeforeInitialLoad() async {
+        let view = MoreAppsView(
+          configuration: .init(hidesWhenEmpty: true)
         )
-        let app = TestFixtures.app(
-          platforms: [.tvOS],
-          backgroundImageURL: TestFixtures.backgroundImageURL
+        let provider = CountingProvider(
+          apps: [TestFixtures.app(platforms: [.current])]
         )
-        var previousView: MoreAppsView? = MoreAppsView()
-        previousView?.focusedBackgroundView = backgroundView
-        previousView?.setApps([app])
-        await Task.yield()
-        previousView?.updateFocusedApp(at: IndexPath(item: 0, section: 0))
-        await waitForImageRequestToFinish(in: backgroundView)
 
-        let currentView = MoreAppsView()
-        currentView.setApps([app])
-        await Task.yield()
-        currentView.updateFocusedApp(at: IndexPath(item: 0, section: 0))
+        await view.reload()
+        #expect(view.isHidden)
 
-        let staleDetachmentAttempted = AsyncTestSignal()
-        var staleDetachmentSucceeded = true
-        backgroundView.ownerDetachmentDidFinish = { succeeded in
-          staleDetachmentSucceeded = succeeded
-          staleDetachmentAttempted.signal()
-        }
+        await view.load(using: provider)
+        await view.reload()
+        let fetchCount = await provider.count
 
-        previousView = nil
-        currentView.focusedBackgroundView = backgroundView
-        await staleDetachmentAttempted.wait()
-
-        #expect(!staleDetachmentSucceeded)
-        #expect(backgroundView.displayedAppID == app.id)
-        #expect(backgroundView.displayedImage === image)
+        #expect(fetchCount == 2)
+        #expect(!view.isHidden)
       }
     #endif
-
-    @Test
-    func testHidesWhenEmptyAndShowsWhenDisplayable() async {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: true)
-      )
-
-      #expect(view.isHidden)
-
-      view.setApps([TestFixtures.app(platforms: [.iOS])])
-      await Task.yield()
-
-      #if os(iOS)
-        #expect(!view.isHidden)
-      #elseif os(tvOS)
-        #expect(view.isHidden)
-      #endif
-    }
-
-    @Test
-    func testCanRemainVisibleWhenEmpty() {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: false)
-      )
-
-      #expect(!view.isHidden)
-    }
-
-    @Test
-    func testConfigurationChangesAreAppliedAfterCreation() {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: true)
-      )
-
-      #expect(view.isHidden)
-
-      view.update(
-        configuration: .init(
-          showsTitle: false,
-          hidesWhenEmpty: false,
-          cardSpacing: 24,
-          maximumNumberOfItems: 1,
-          showsSubtitle: false
-        )
-      )
-
-      #expect(!view.isHidden)
-    }
-
-    @Test
-    func testUpdatingImageLoaderReconfiguresVisibleCards() async {
-      let initialLoader = ImageLoaderProbe()
-      let replacementLoader = ImageLoaderProbe()
-      let iconURL = URL(string: "https://example.com/icon.png")!
-      let app = MoreApp(
-        id: "image",
-        bundleIdentifier: "com.example.image",
-        name: "Image",
-        iconURL: iconURL,
-        destinations: [
-          MoreAppDestination(
-            platform: .current,
-            appStoreURL: TestFixtures.iOSStoreURL
-          )
-        ],
-        sortOrder: 0
-      )
-      let view = MoreAppsView(
-        configuration: .default,
-        opener: DefaultMoreAppsOpener.shared,
-        imageLoader: initialLoader
-      )
-      view.frame = CGRect(x: 0, y: 0, width: 1_024, height: 220)
-      view.setApps([app])
-
-      for _ in 0..<3 {
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-        await Task.yield()
-      }
-      await initialLoader.waitForRequest()
-
-      view.update(imageLoader: replacementLoader)
-      await replacementLoader.waitForRequest()
-
-      #expect(initialLoader.requestedURLs == [iconURL])
-      #expect(replacementLoader.requestedURLs == [iconURL])
-    }
-
-    @Test
-    func testVisibleViewHidesAfterCatalogBecomesEmpty() async {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: true)
-      )
-
-      view.setApps([TestFixtures.app(platforms: [.current])])
-      await Task.yield()
-      #expect(!view.isHidden)
-
-      view.setApps([])
-      await Task.yield()
-      #expect(view.isHidden)
-    }
-
-    @Test
-    func testProviderLoadDisplaysCurrentPlatformCatalog() async {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: true)
-      )
-      let provider = StaticMoreAppsProvider(
-        apps: [TestFixtures.app(platforms: [.current])]
-      )
-
-      await view.load(using: provider)
-      await Task.yield()
-
-      #expect(!view.isHidden)
-    }
-
-    @Test
-    func testReloadReusesProviderAndIsANoOpBeforeInitialLoad() async {
-      let view = MoreAppsView(
-        configuration: .init(hidesWhenEmpty: true)
-      )
-      let provider = CountingProvider(
-        apps: [TestFixtures.app(platforms: [.current])]
-      )
-
-      await view.reload()
-      #expect(view.isHidden)
-
-      await view.load(using: provider)
-      await view.reload()
-      let fetchCount = await provider.count
-
-      #expect(fetchCount == 2)
-      #expect(!view.isHidden)
-    }
 
     @Test
     func testCardExposesCombinedAccessibilityAction() {
@@ -481,104 +247,106 @@
       #expect(stops.count == 1)
     }
 
-    @Test
-    func testEventsWaitForAHandlerBeforeDelivery() async {
-      let view = MoreAppsView()
-      view.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
-      let window = UIWindow(frame: view.bounds)
-      window.addSubview(view)
-      window.isHidden = false
-      defer { window.isHidden = true }
-      view.layoutIfNeeded()
-      view.setApps([TestFixtures.app(platforms: [.current])])
-      await Task.yield()
+    #if os(iOS)
+      @Test
+      func testEventsWaitForAHandlerBeforeDelivery() async {
+        let view = MoreAppsView()
+        view.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+        let window = UIWindow(frame: view.bounds)
+        window.addSubview(view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        view.layoutIfNeeded()
+        view.setApps([TestFixtures.app(platforms: [.current])])
+        await Task.yield()
 
-      let collectionView = view.viewportSubviews
-        .compactMap { $0 as? UICollectionView }
-        .first!
-      view.collectionView(
-        collectionView,
-        willDisplay: UICollectionViewCell(),
-        forItemAt: IndexPath(item: 0, section: 0)
-      )
-      await Task.yield()
-
-      var events: [MoreAppsEvent] = []
-      let eventDelivered = AsyncTestSignal()
-      view.onEvent = {
-        events.append($0)
-        eventDelivered.signal()
-      }
-      await eventDelivered.wait()
-
-      #expect(events == [.impression(appID: "sample")])
-    }
-
-    @Test
-    func testEventDeliveryTaskDoesNotKeepViewAlive() async {
-      var view: MoreAppsView? = MoreAppsView()
-      view?.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
-      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
-      if let view { window.addSubview(view) }
-      window.isHidden = false
-      defer { window.isHidden = true }
-      view?.layoutIfNeeded()
-      weak let weakView = view
-      let app = TestFixtures.app(platforms: [.current])
-      view?.setApps([app])
-      await Task.yield()
-
-      weak let collectionView = view?.viewportSubviews
-        .compactMap { $0 as? UICollectionView }
-        .first
-      var deliveredEventCount = 0
-      var shouldRequeue = true
-      let eventDeliveryStarted = AsyncTestSignal()
-      view?.onEvent = { [weak capturedView = view] _ in
-        deliveredEventCount += 1
-        eventDeliveryStarted.signal()
-        guard shouldRequeue,
-          let capturedView,
-          let collectionView
-        else {
-          return
-        }
-
-        capturedView.setApps([app])
-        capturedView.collectionView(
+        let collectionView = view.viewportSubviews
+          .compactMap { $0 as? UICollectionView }
+          .first!
+        view.collectionView(
           collectionView,
           willDisplay: UICollectionViewCell(),
           forItemAt: IndexPath(item: 0, section: 0)
         )
+        await Task.yield()
+
+        var events: [MoreAppsEvent] = []
+        let eventDelivered = AsyncTestSignal()
+        view.onEvent = {
+          events.append($0)
+          eventDelivered.signal()
+        }
+        await eventDelivered.wait()
+
+        #expect(events == [.impression(appID: "sample")])
       }
 
-      guard let collectionView else {
-        Issue.record("Expected the More Apps collection view")
-        return
-      }
-      view?.collectionView(
-        collectionView,
-        willDisplay: UICollectionViewCell(),
-        forItemAt: IndexPath(item: 0, section: 0)
-      )
-      await eventDeliveryStarted.wait()
-      guard deliveredEventCount > 0 else {
-        Issue.record("Expected event delivery to begin")
-        return
-      }
+      @Test
+      func testEventDeliveryTaskDoesNotKeepViewAlive() async {
+        var view: MoreAppsView? = MoreAppsView()
+        view?.frame = CGRect(x: 0, y: 0, width: 500, height: 500)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 500))
+        if let view { window.addSubview(view) }
+        window.isHidden = false
+        defer { window.isHidden = true }
+        view?.layoutIfNeeded()
+        weak let weakView = view
+        let app = TestFixtures.app(platforms: [.current])
+        view?.setApps([app])
+        await Task.yield()
 
-      view?.removeFromSuperview()
-      view = nil
-      // Drain UIKit's pending layout transaction while the callback can still
-      // requeue events. A delivery loop retaining the row would keep it alive.
-      CATransaction.flush()
-      for _ in 0..<10 where weakView != nil { await Task.yield() }
-      let releasedWhenExternallyUnreferenced = weakView == nil
-      shouldRequeue = false
+        weak let collectionView = view?.viewportSubviews
+          .compactMap { $0 as? UICollectionView }
+          .first
+        var deliveredEventCount = 0
+        var shouldRequeue = true
+        let eventDeliveryStarted = AsyncTestSignal()
+        view?.onEvent = { [weak capturedView = view] _ in
+          deliveredEventCount += 1
+          eventDeliveryStarted.signal()
+          guard shouldRequeue,
+            let capturedView,
+            let collectionView
+          else {
+            return
+          }
 
-      #expect(releasedWhenExternallyUnreferenced)
-      #expect(weakView == nil)
-    }
+          capturedView.setApps([app])
+          capturedView.collectionView(
+            collectionView,
+            willDisplay: UICollectionViewCell(),
+            forItemAt: IndexPath(item: 0, section: 0)
+          )
+        }
+
+        guard let collectionView else {
+          Issue.record("Expected the More Apps collection view")
+          return
+        }
+        view?.collectionView(
+          collectionView,
+          willDisplay: UICollectionViewCell(),
+          forItemAt: IndexPath(item: 0, section: 0)
+        )
+        await eventDeliveryStarted.wait()
+        guard deliveredEventCount > 0 else {
+          Issue.record("Expected event delivery to begin")
+          return
+        }
+
+        view?.removeFromSuperview()
+        view = nil
+        // Drain UIKit's pending layout transaction while the callback can still
+        // requeue events. A delivery loop retaining the row would keep it alive.
+        CATransaction.flush()
+        for _ in 0..<10 where weakView != nil { await Task.yield() }
+        let releasedWhenExternallyUnreferenced = weakView == nil
+        shouldRequeue = false
+
+        #expect(releasedWhenExternallyUnreferenced)
+        #expect(weakView == nil)
+      }
+    #endif
   }
 
   private actor CountingProvider: MoreAppsProviding {

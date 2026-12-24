@@ -8,7 +8,7 @@
 
 import Foundation
 
-/// An analytics-neutral event emitted by ``MoreAppsView``.
+/// An analytics-neutral event emitted by the package's banner and full-screen views.
 public enum MoreAppsEvent: Equatable, Sendable {
   /// A card became visible for the first time in the current data session.
   case impression(appID: String)

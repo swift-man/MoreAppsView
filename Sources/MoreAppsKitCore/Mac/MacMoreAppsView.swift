@@ -225,6 +225,6 @@
     }
   }
 
-  /// SwiftUI banner name shared with iOS and tvOS.
+  /// SwiftUI banner name shared with iOS.
   public typealias MoreAppsSwiftUIView = MoreAppsView
 #endif

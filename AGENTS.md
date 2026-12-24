@@ -6,6 +6,9 @@
 ## 프로젝트 경계
 
 - 패키지/라이브러리 product 이름은 `MoreAppsKit`, 핵심 UI는 `MoreAppsView`로 유지한다.
+  tvOS에는 배너 `MoreAppsView`를 두지 않는다. 포커스된 앱의 배경을 스스로 그리는
+  `MoreAppsScreenView`/`MoreAppsScreen`만 진입점으로 제공하고, 호스트가 배경 뷰를
+  연결하는 API를 다시 추가하지 않는다.
 - iOS, tvOS, macOS의 최소 버전은 모두 26.0이다. watchOS, visionOS는 지원하지 않는다.
 - iOS·tvOS는 UIKit `UICollectionView`와 `UICollectionViewDiffableDataSource`, macOS는
   SwiftUI와 AppKit을 사용한다. 카탈로그, 필터, TCA, 전송 및 캐시 로직은 공유하고

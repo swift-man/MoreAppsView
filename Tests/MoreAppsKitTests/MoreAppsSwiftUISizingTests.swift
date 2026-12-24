@@ -6,7 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(UIKit)
+#if os(iOS)
   import MoreAppsKit
   import SwiftUI
   import Testing
