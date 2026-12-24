@@ -157,6 +157,43 @@
         #expect(focused == ["second"])
         #expect(shelf.preferredID == "second")
       }
+
+      @Test
+      func focusedCardRequestsItsArtworkWithoutAHostBackground() async throws {
+        let app = TestFixtures.app(
+          id: "focused", platforms: [.tvOS], backgroundImageURL: TestFixtures.backgroundImageURL)
+        let loader = ArtworkRecorder()
+        let screen = MoreAppsScreenView(
+          provider: StaticMoreAppsProvider(apps: [app]), configuration: .default, imageLoader: loader,
+          opener: NoNetwork())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        screen.frame = window.bounds
+        window.addSubview(screen)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let viewport = try #require(screen.subviews.compactMap { $0 as? UIScrollView }.first)
+        for _ in 0..<100 where viewport.isHidden {
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        screen.layoutIfNeeded()
+        let shelf = try #require(viewport.subviews.flatMap(\.subviews).compactMap { $0 as? MoreAppsShelf }.first)
+        #expect(loader.artwork.isEmpty)
+        shelf.updateFocusedCard(at: IndexPath(item: 0, section: 0))
+        for _ in 0..<100 where loader.artwork.isEmpty {
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(loader.artwork == [TestFixtures.backgroundImageURL])
+      }
+
+      @MainActor
+      private final class ArtworkRecorder: MoreAppsImageLoading {
+        var artwork: [URL] = []
+        func image(for url: URL) async throws -> UIImage { throw URLError(.unsupportedURL) }
+        func image(for url: URL, maximumPixelSize: Int) async throws -> UIImage {
+          if maximumPixelSize == 1_920 { artwork.append(url) }
+          throw URLError(.unsupportedURL)
+        }
+      }
     #endif
 
     @Test(arguments: ["item-119", "missing"])

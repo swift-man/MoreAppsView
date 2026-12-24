@@ -6,7 +6,8 @@
 
 - Remove the banner `MoreAppsView`, `MoreAppsSwiftUIView` and their
   initializers on tvOS, and remove `MoreAppsFocusedBackgroundView` and
-  `MoreAppsView.focusedBackgroundView` on every platform. A banner left the
+  `MoreAppsView.focusedBackgroundView` on every platform, including its
+  `onImageLoadingFailure` callback. A banner left the
   area behind it to the host, so Apple TV could show no artwork for the focused
   app. Use `MoreAppsScreenView` or `MoreAppsScreen`, which draw it themselves.
   The iOS and macOS banners are unchanged.
