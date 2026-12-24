@@ -14,7 +14,6 @@
     var showsBackdrop = false {
       didSet {
         #if os(tvOS)
-          textColor = showsBackdrop ? .white : .label
           backdrop.isHidden = !showsBackdrop || isHidden
         #endif
       }
@@ -23,6 +22,15 @@
     #if os(tvOS)
       static let backdropVerticalPadding: CGFloat = 6
       private let backdrop = Backdrop()
+
+      // tvOS titles only appear over the full screen's dark gradient or artwork.
+      override init(frame: CGRect) {
+        super.init(frame: frame)
+        textColor = .white
+      }
+
+      @available(*, unavailable)
+      required init?(coder: NSCoder) { fatalError() }
 
       override var isHidden: Bool {
         didSet { backdrop.isHidden = !showsBackdrop || isHidden }

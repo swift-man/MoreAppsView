@@ -8,10 +8,11 @@
 
 #if canImport(UIKit)
   import ComposableArchitecture
-  import MoreAppsKit
+  import SwiftUI
   import Testing
   import UIKit
 
+  @testable import MoreAppsKit
   @testable import MoreAppsKitCore
 
   @MainActor
@@ -219,8 +220,48 @@
         #expect(try await requests(2) == 2)
 
         screen.removeFromSuperview()
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(try await requests(3) == 2)
+
         window.addSubview(screen)
         #expect(try await requests(3) == 3)
+      }
+
+      @Test
+      func titlesStayWhiteWhenArtworkComesAndGoes() {
+        let title = MoreAppsTitleLabel()
+        #expect(title.textColor == .white)
+        title.showsBackdrop = true
+        title.showsBackdrop = false
+        #expect(title.textColor == .white)
+      }
+
+      @Test
+      func swiftUIScreenReachesTheScreenEdges() async throws {
+        let url = try #require(URL(string: "https://example.invalid/catalog.json"))
+        let host = UIHostingController(
+          rootView: MoreAppsScreen(url: url, focusedAppID: nil, makeProvider: { _ in StaticMoreAppsProvider(apps: []) })
+        )
+        host.additionalSafeAreaInsets = UIEdgeInsets(top: 60, left: 80, bottom: 60, right: 80)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func mounted(in view: UIView) -> MoreAppsScreenView? {
+          if let match = view as? MoreAppsScreenView { return match }
+          return view.subviews.lazy.compactMap(mounted).first
+        }
+        var screen: MoreAppsScreenView?
+        for _ in 0..<200 where screen?.window == nil {
+          host.view.setNeedsLayout()
+          host.view.layoutIfNeeded()
+          screen = mounted(in: host.view)
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        let view = try #require(screen)
+        host.view.layoutIfNeeded()
+        #expect(view.safeAreaInsets.left >= 80)
+        #expect(view.convert(view.bounds, to: window) == window.bounds)
       }
 
       @MainActor

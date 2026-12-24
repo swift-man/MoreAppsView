@@ -28,7 +28,9 @@ public struct MoreAppsConfiguration: Equatable {
   /// Whether the title is visible.
   public var showsTitle: Bool
 
-  /// Whether the entire view hides itself when no apps are displayable.
+  /// Whether a banner hides itself when no apps are displayable.
+  ///
+  /// The full screen ignores this value and shows its empty state instead.
   public var hidesWhenEmpty: Bool
 
   /// The corner radius applied to each app card.
@@ -70,7 +72,8 @@ public struct MoreAppsConfiguration: Equatable {
   /// - Parameters:
   ///   - title: An optional title override. `nil` uses package localization.
   ///   - showsTitle: Whether the title is visible.
-  ///   - hidesWhenEmpty: Whether the view hides when the filtered list is empty.
+  ///   - hidesWhenEmpty: Whether a banner hides when the filtered list is empty.
+  ///     The full screen shows its empty state instead.
   ///   - cardCornerRadius: The card corner radius.
   ///   - cardSpacing: Horizontal gap in points (iOS: 12, tvOS: 32). On tvOS
   ///     this gap and the smaller horizontal inset limit focus scaling.
