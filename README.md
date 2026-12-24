@@ -31,7 +31,7 @@ package:
 dependencies: [
   .package(
     url: "https://github.com/swift-man/MoreAppsView.git",
-    from: "0.4.0"
+    from: "0.5.0"
   )
 ]
 ```
@@ -289,8 +289,9 @@ legibility overlay, and crossfades it behind the cards. Focus changes cancel
 stale work and keep the current image visible until its replacement succeeds;
 a load failure or destination without artwork clears the previous image and
 leaves the screen's dark blue gradient. Failed artwork is requested again when
-the app becomes active, when the screen returns to a window, when focus moves
-to another card and back, and when the catalog is loaded again.
+the app becomes active while the screen is in a window, when the screen returns
+to a window, when focus moves to another card and back, and when the catalog is
+loaded again.
 Reduce Motion disables the crossfade. The sample catalog uses Andromeda 17K's
 first App Store tvOS screenshot; for production catalogs, hosting approved
 artwork on a URL you control avoids depending on a storefront asset URL

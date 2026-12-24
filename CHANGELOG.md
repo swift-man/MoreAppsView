@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Removed
 
 - Remove the banner `MoreAppsView`, `MoreAppsSwiftUIView` and their
