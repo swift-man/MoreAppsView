@@ -119,7 +119,11 @@
 
     #if os(tvOS)
       // A failed load would otherwise leave the gradient until focus moves, which a single card cannot do.
-      @objc private func retryFailedArtwork() { background.retryFailedRequest() }
+      // A covered screen waits until it returns to a window.
+      @objc private func retryFailedArtwork() {
+        guard window != nil else { return }
+        background.retryFailedRequest()
+      }
     #endif
 
     private func load() {
@@ -183,10 +187,7 @@
       private func updateTitleContrast() {
         let artwork = background.displayedImage != nil
         guard heading.showsBackdrop != artwork else { return }
-        for label in [heading] + labels {
-          label.showsBackdrop = artwork
-          label.textColor = .white
-        }
+        for label in [heading] + labels { label.showsBackdrop = artwork }
       }
     #endif
 
@@ -200,7 +201,6 @@
       label.accessibilityTraits.insert(.header)
       #if os(tvOS)
         label.showsBackdrop = background.displayedImage != nil
-        label.textColor = .white
       #endif
       content.addSubview(label)
     }

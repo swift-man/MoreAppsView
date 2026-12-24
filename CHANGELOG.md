@@ -18,7 +18,8 @@
   Apple TV instead of leaving a black band around the safe area.
 - Request failed focus artwork again on Apple TV when the app becomes active
   or the screen returns to a window, so a single-card screen does not keep
-  its fallback gradient after a transient failure.
+  its fallback gradient after a transient failure. A screen that is not in a
+  window waits until it returns.
 
 ## [0.4.0] - 2026-12-24
 
