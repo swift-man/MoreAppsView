@@ -6,7 +6,7 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(UIKit)
+#if os(iOS)
   import MoreAppsKitCore
   import MoreAppsNetworking
   import UIKit
@@ -45,28 +45,6 @@
           presentingViewController: presentingViewController
         ),
         imageLoader: MoreAppsImageLoader.shared
-      )
-    }
-  }
-
-  @MainActor
-  public extension MoreAppsFocusedBackgroundView {
-    /// Creates a focus-synchronized background using the package's loader.
-    ///
-    /// - Parameters:
-    ///   - maximumPixelSize: The requested maximum decoded image dimension.
-    ///   - dimmingAlpha: The opacity of the foreground-legibility overlay.
-    ///   - transitionDuration: The crossfade duration when Reduce Motion is off.
-    convenience init(
-      maximumPixelSize: Int = 1_920,
-      dimmingAlpha: CGFloat = 0.46,
-      transitionDuration: TimeInterval = 0.35
-    ) {
-      self.init(
-        imageLoader: MoreAppsImageLoader.shared,
-        maximumPixelSize: maximumPixelSize,
-        dimmingAlpha: dimmingAlpha,
-        transitionDuration: transitionDuration
       )
     }
   }

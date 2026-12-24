@@ -87,107 +87,109 @@
       #expect(labels(in: cell).contains { $0.text == action })
     }
 
-    @Test
-    func unavailableWidthCollapsesRowAndRestoresCurrentHeight() async throws {
-      let view = MoreAppsView(configuration: .init(showsTitle: false))
-      let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
-      let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
-      view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
-      let applied = AsyncTestSignal()
-      view.snapshotDidApply = { applied.signal() }
-      view.setApps([TestFixtures.app(platforms: [.current])])
-      await applied.wait()
-      view.layoutIfNeeded()
-      let validSize = layout.itemSize
-      #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height > 0)
-      #expect(validSize.width > 200)
-      #expect(!collection.isHidden)
-      try #require(collection.numberOfSections == 1)
-      #expect(collection.numberOfItems(inSection: 0) == 1)
-      let minimumHostWidth = MoreAppsCardMetrics.minimumWidth + 32
-      for width: CGFloat in [minimumHostWidth - 1, 60, 32, 16, 0] {
-        view.bounds.size.width = width
-        view.setNeedsLayout()
+    #if os(iOS)
+      @Test
+      func unavailableWidthCollapsesRowAndRestoresCurrentHeight() async throws {
+        let view = MoreAppsView(configuration: .init(showsTitle: false))
+        let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
+        let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
+        view.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
+        let applied = AsyncTestSignal()
+        view.snapshotDidApply = { applied.signal() }
+        view.setApps([TestFixtures.app(platforms: [.current])])
+        await applied.wait()
         view.layoutIfNeeded()
-        #expect(layout.itemSize == validSize)
-        #expect(collection.isHidden)
-        #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == 0)
-      }
-      let proposed = CGSize(width: minimumHostWidth, height: 0)
-      let measured = view.systemLayoutSizeFitting(
-        proposed, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-      )
-      #expect(measured.height > 0)
-      #expect(view.systemLayoutSizeFitting(proposed).height == 0)
-      #expect(collection.isHidden)
-      #expect(layout.itemSize == validSize)
-      view.bounds.size.width = minimumHostWidth
-      view.setNeedsLayout()
-      view.layoutIfNeeded()
-      #expect(!collection.isHidden)
-      #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
-      let expectedHeight = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
-      #expect(measured.height == expectedHeight)
-      #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expectedHeight)
-      #expect(collection.numberOfItems(inSection: 0) == 1)
-    }
-
-    @Test(arguments: [true, false])
-    func widthConstrainedFittingRespectsHostMinimumHeight(showsTitle: Bool) {
-      let view = MoreAppsView(configuration: .init(title: "A", showsTitle: showsTitle, hidesWhenEmpty: false))
-      view.translatesAutoresizingMaskIntoConstraints = false
-      let target = CGSize(width: 700, height: 0)
-      func measure() -> CGSize {
-        view.systemLayoutSizeFitting(
-          target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        let validSize = layout.itemSize
+        #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height > 0)
+        #expect(validSize.width > 200)
+        #expect(!collection.isHidden)
+        try #require(collection.numberOfSections == 1)
+        #expect(collection.numberOfItems(inSection: 0) == 1)
+        let minimumHostWidth = MoreAppsCardMetrics.minimumWidth + 32
+        for width: CGFloat in [minimumHostWidth - 1, 60, 32, 16, 0] {
+          view.bounds.size.width = width
+          view.setNeedsLayout()
+          view.layoutIfNeeded()
+          #expect(layout.itemSize == validSize)
+          #expect(collection.isHidden)
+          #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == 0)
+        }
+        let proposed = CGSize(width: minimumHostWidth, height: 0)
+        let measured = view.systemLayoutSizeFitting(
+          proposed, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
         )
-      }
-      let natural = measure()
-      let minimum = max(400, natural.height + 50)
-      let constraint = view.heightAnchor.constraint(greaterThanOrEqualToConstant: minimum)
-      constraint.isActive = true
-      #expect(measure() == CGSize(width: target.width, height: minimum))
-      constraint.isActive = false
-      #expect(measure() == natural)
-    }
-
-    @Test
-    func singleArgumentFittingRespectsRequiredHostWidth() {
-      let view = MoreAppsView(configuration: .init(showsTitle: false, hidesWhenEmpty: false))
-      view.translatesAutoresizingMaskIntoConstraints = false
-      view.widthAnchor.constraint(equalToConstant: 500).isActive = true
-      view.bounds.size.width = 500
-      view.setNeedsLayout()
-      view.layoutIfNeeded()
-
-      let measured = view.systemLayoutSizeFitting(CGSize(width: 100, height: 0))
-      #expect(measured.width == 500)
-      #expect(measured.height > 0)
-      #expect(measured == view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize))
-    }
-
-    @Test
-    func titleGapCollapsesAndReturnsWithCardRow() throws {
-      let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
-      let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-      let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
-      let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
-      let minimum = MoreAppsCardMetrics.minimumWidth + 32
-      for width in [minimum, minimum - 1, minimum] {
-        view.bounds.size.width = width
+        #expect(measured.height > 0)
+        #expect(view.systemLayoutSizeFitting(proposed).height == 0)
+        #expect(collection.isHidden)
+        #expect(layout.itemSize == validSize)
+        view.bounds.size.width = minimumHostWidth
         view.setNeedsLayout()
         view.layoutIfNeeded()
-        let height = view.systemLayoutSizeFitting(
-          CGSize(width: width, height: 0),
-          withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-        ).height
-        let row = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
-        let expected = title.intrinsicContentSize.height + (width < minimum ? 0 : row + MoreAppsView.titleSpacing)
-        #expect(abs(height - expected) < 1)
-        let actual = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        #expect(abs(actual.height - expected) < 1)
+        #expect(!collection.isHidden)
+        #expect(layout.itemSize.width == MoreAppsCardMetrics.minimumWidth)
+        let expectedHeight = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
+        #expect(measured.height == expectedHeight)
+        #expect(view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height == expectedHeight)
+        #expect(collection.numberOfItems(inSection: 0) == 1)
       }
-    }
+
+      @Test(arguments: [true, false])
+      func widthConstrainedFittingRespectsHostMinimumHeight(showsTitle: Bool) {
+        let view = MoreAppsView(configuration: .init(title: "A", showsTitle: showsTitle, hidesWhenEmpty: false))
+        view.translatesAutoresizingMaskIntoConstraints = false
+        let target = CGSize(width: 700, height: 0)
+        func measure() -> CGSize {
+          view.systemLayoutSizeFitting(
+            target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+          )
+        }
+        let natural = measure()
+        let minimum = max(400, natural.height + 50)
+        let constraint = view.heightAnchor.constraint(greaterThanOrEqualToConstant: minimum)
+        constraint.isActive = true
+        #expect(measure() == CGSize(width: target.width, height: minimum))
+        constraint.isActive = false
+        #expect(measure() == natural)
+      }
+
+      @Test
+      func singleArgumentFittingRespectsRequiredHostWidth() {
+        let view = MoreAppsView(configuration: .init(showsTitle: false, hidesWhenEmpty: false))
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.widthAnchor.constraint(equalToConstant: 500).isActive = true
+        view.bounds.size.width = 500
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+
+        let measured = view.systemLayoutSizeFitting(CGSize(width: 100, height: 0))
+        #expect(measured.width == 500)
+        #expect(measured.height > 0)
+        #expect(measured == view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize))
+      }
+
+      @Test
+      func titleGapCollapsesAndReturnsWithCardRow() throws {
+        let view = MoreAppsView(configuration: .init(title: "A", hidesWhenEmpty: false))
+        let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
+        let collection = try #require(view.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
+        let layout = try #require(collection.collectionViewLayout as? UICollectionViewFlowLayout)
+        let minimum = MoreAppsCardMetrics.minimumWidth + 32
+        for width in [minimum, minimum - 1, minimum] {
+          view.bounds.size.width = width
+          view.setNeedsLayout()
+          view.layoutIfNeeded()
+          let height = view.systemLayoutSizeFitting(
+            CGSize(width: width, height: 0),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+          ).height
+          let row = layout.itemSize.height + layout.sectionInset.top + layout.sectionInset.bottom
+          let expected = title.intrinsicContentSize.height + (width < minimum ? 0 : row + MoreAppsView.titleSpacing)
+          #expect(abs(height - expected) < 1)
+          let actual = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+          #expect(abs(actual.height - expected) < 1)
+        }
+      }
+    #endif
 
     enum IconError: CaseIterable, Sendable {
       case cancellation, urlCancellation, serverFailure
@@ -232,63 +234,6 @@
     }
 
     #if os(tvOS)
-      @Test
-      func partiallyScrolledCardsAreClippedWithinHost() async throws {
-        let host = UIView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-        let row = MoreAppsView(configuration: .init(showsTitle: false))
-        let neighbor = UIView(frame: CGRect(x: 500, y: 0, width: 300, height: 600))
-        host.addSubview(neighbor)
-        host.addSubview(row)
-        row.frame = CGRect(x: 0, y: 0, width: 500, height: 400)
-        let applied = AsyncTestSignal()
-        row.snapshotDidApply = { applied.signal() }
-        row.setApps(
-          ["first", "second", "third"].map {
-            TestFixtures.app(id: $0, bundleIdentifier: "example." + $0, platforms: [.tvOS])
-          })
-        await applied.wait()
-        row.layoutIfNeeded()
-        row.frame.size.height = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
-        row.layoutIfNeeded()
-        let list = try #require(row.viewportSubviews.compactMap { $0 as? UICollectionView }.first)
-        list.setContentOffset(CGPoint(x: 250, y: 0), animated: false)
-        list.layoutIfNeeded()
-        let item = try #require(list.layoutAttributesForItem(at: IndexPath(item: 1, section: 0)))
-        #expect(list.convert(item.frame, to: host).intersects(neighbor.frame))
-        #expect(list.clipsToBounds)
-        #expect(list.convert(list.bounds, to: host).maxX <= neighbor.frame.minX)
-
-        list.setContentOffset(CGPoint(x: item.frame.minX, y: 0), animated: false)
-        row.revealFocusedCard(at: item.indexPath, animated: false)
-        list.layoutIfNeeded()
-        let cell = try #require(list.cellForItem(at: item.indexPath) as? MoreAppCardCell)
-        cell.applyFocus(true, reduceMotion: false)
-        #expect(cell.transform.a > 1)
-        #expect(list.bounds.contains(cell.frame))
-      }
-
-      @Test
-      func transferringArtworkRestoresPreviousTitle() throws {
-        let first = MoreAppsView()
-        let second = MoreAppsView()
-        let background = MoreAppsFocusedBackgroundView()
-        let firstTitle = try #require(first.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-        let secondTitle = try #require(second.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-        first.focusedBackgroundView = background
-        second.focusedBackgroundView = background
-        #expect(first.focusedBackgroundView == nil)
-        #expect(!firstTitle.showsBackdrop)
-        #expect(firstTitle.textColor == .label)
-        #expect(second.focusedBackgroundView === background)
-        #expect(secondTitle.showsBackdrop)
-        for row in [first, second] {
-          row.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
-          row.layoutIfNeeded()
-        }
-        #expect(firstTitle.frame.minY == 0)
-        #expect(secondTitle.frame.minY == MoreAppsTitleLabel.backdropVerticalPadding)
-      }
-
       @Test
       func titleBackdropFitsHostBounds() throws {
         let host = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 80))
@@ -369,34 +314,6 @@
         #expect(cell.transform == .identity)
       }
 
-      @Test
-      func releasedBackgroundRestoresTitleWithoutExplicitDetach() async throws {
-        let view = MoreAppsView()
-        let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-        var background: MoreAppsFocusedBackgroundView? = MoreAppsFocusedBackgroundView()
-        view.focusedBackgroundView = background
-        #expect(title.showsBackdrop)
-        let hidden = AsyncTestSignal()
-        title.backdropDidHide = { hidden.signal() }
-        background = nil
-        #expect(view.focusedBackgroundView == nil)
-        await hidden.wait()
-        #expect(!title.showsBackdrop)
-        #expect(title.textColor == .label)
-      }
-
-      @Test
-      func backdropFollowsBackgroundAttachment() throws {
-        let view = MoreAppsView()
-        let background = MoreAppsFocusedBackgroundView()
-        let title = try #require(view.viewportSubviews.compactMap { $0 as? MoreAppsTitleLabel }.first)
-        view.focusedBackgroundView = background
-        #expect(title.showsBackdrop)
-        #expect(title.textColor == .white)
-        view.focusedBackgroundView = nil
-        #expect(!title.showsBackdrop)
-        #expect(title.textColor == .label)
-      }
     #else
       @Test
       func landscapeHostCanScrollToBothEndsOfAccessibilityRow() async {

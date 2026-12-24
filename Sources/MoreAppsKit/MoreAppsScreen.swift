@@ -86,8 +86,13 @@ actor ScreenProvider: ScreenCatalogProviding {
     }
 
     /// The catalog fills the proposed viewport and owns its scrolling.
+    /// On Apple TV the artwork reaches the screen edges while rows stay inside the safe area.
     public var body: some View {
-      Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input)
+      #if os(tvOS)
+        Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input).ignoresSafeArea()
+      #else
+        Host(input: input, onEvent: onEvent, makeProvider: makeProvider).id(input)
+      #endif
     }
 
     private struct Host: UIViewRepresentable {

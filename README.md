@@ -77,11 +77,18 @@ import MoreAppsNetworking
 
 #if os(macOS)
 let moreAppsView = MoreAppsView(apps: apps, imageLoader: MoreAppsImageLoader.shared)
-#else
+#elseif os(iOS)
 let moreAppsView = MoreAppsView(
   configuration: .default,
   opener: DefaultMoreAppsOpener.shared,
   imageLoader: MoreAppsImageLoader.shared
+)
+#else
+let moreAppsView = MoreAppsScreenView(
+  provider: StaticMoreAppsProvider(apps: apps),
+  configuration: .default,
+  imageLoader: MoreAppsImageLoader.shared,
+  opener: DefaultMoreAppsOpener.shared
 )
 #endif
 ```
@@ -90,8 +97,10 @@ let moreAppsView = MoreAppsView(
 
 Each app supplies a separate destination for each supported platform. The same
 metadata array can therefore be shared by iOS, tvOS and macOS hosts.
-The examples below use UIKit (iOS and tvOS). For a Mac banner, include a
-`.macOS` destination and use [MoreAppsView(apps:)](#macos-integration).
+The examples below use the UIKit banner on iOS. For a Mac banner, include a
+`.macOS` destination and use [MoreAppsView(apps:)](#macos-integration). Apple TV
+has no banner: use the [full screen](#tvos-integration), which draws the focused
+app's artwork itself.
 
 ```swift
 import MoreAppsKit
@@ -226,68 +235,65 @@ for a complete example.
 
 ## tvOS integration
 
-The UIKit setup is the same on tvOS. Only apps with a `.tvOS` destination are
-displayed. Cards fit the available width up to 600 points, with 32 points
-between them by default. Below 360 points of card width, the icon moves
-above the text. Action captions wrap at narrow widths.
-The row clips scrolling cards and shadows at its bounds. Focus adds a border
-and shadow within the row. Scaling respects both card spacing and the
-smaller horizontal inset. It stops when either inset is zero or Reduce Motion
-is enabled. Attaching a focused background also adds a
-dark gradient behind the white section title.
+Apple TV shows the catalog as a full screen, `MoreAppsScreenView` in UIKit or
+`MoreAppsScreen` in SwiftUI. The banner `MoreAppsView` is not available on
+tvOS: a banner leaves the area behind it to the host, so the focused app's
+artwork could be missing. The screen fills itself with that artwork and needs
+no background view from the host.
+
+Only apps with a `.tvOS` destination are displayed. Cards fit the available
+width up to 600 points, with 32 points between them by default. Below 360
+points of card width, the icon moves above the text. Action captions wrap at
+narrow widths. Focus adds a border and shadow within the row. Scaling respects
+both card spacing and the smaller horizontal inset. It stops when either inset
+is zero or Reduce Motion is enabled.
 
 ```swift
 final class TVAppsViewController: UIViewController {
-  private let focusedBackgroundView = MoreAppsFocusedBackgroundView()
-
-  private lazy var moreAppsView = MoreAppsView(
+  private lazy var moreAppsView = MoreAppsScreenView(
+    provider: StaticMoreAppsProvider(apps: sharedCatalog),
     configuration: .init(
       title: "More Apps on Apple TV",
       cardSpacing: 28,
-      allowedCustomDeepLinkSchemes: ["andromeda17k"],
-      selectionBehavior: .directOpen
-    )
+      allowedCustomDeepLinkSchemes: ["andromeda17k"]
+    ),
+    imageLoader: MoreAppsImageLoader.shared,
+    opener: DefaultMoreAppsOpener.shared
   )
 
   override func viewDidLoad() {
     super.viewDidLoad()
 
-    focusedBackgroundView.translatesAutoresizingMaskIntoConstraints = false
     moreAppsView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(focusedBackgroundView)
     view.addSubview(moreAppsView)
-    moreAppsView.focusedBackgroundView = focusedBackgroundView
 
     NSLayoutConstraint.activate([
-      focusedBackgroundView.topAnchor.constraint(equalTo: view.topAnchor),
-      focusedBackgroundView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      focusedBackgroundView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      focusedBackgroundView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      moreAppsView.topAnchor.constraint(equalTo: view.topAnchor),
       moreAppsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       moreAppsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      moreAppsView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      moreAppsView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
-
-    moreAppsView.setApps(sharedCatalog)
   }
 }
 ```
 
-When the focused destination has a `backgroundImageURL`, the host-owned
-`MoreAppsFocusedBackgroundView` requests artwork with a maximum decoded dimension
-of 1,920 pixels by default, applies a dark legibility overlay, and crossfades it
-behind the cards. Focus changes cancel stale work and keep the current image visible
-until its replacement succeeds; a load failure or destination without artwork clears
-the previous image. A successful `setApps` or provider reload starts a new data
-session, so the same focused artwork is retried after a transient failure. Hosts can
-observe non-cancellation failures with `onImageLoadingFailure`; MoreAppsKit does not
-log or transmit those errors. Reduce Motion disables the crossfade. The sample
-catalog uses Andromeda 17K's first App Store tvOS
-screenshot; for production catalogs, hosting approved artwork on a URL you control
-avoids depending on a storefront asset URL remaining stable.
-Each background-view instance has exclusive ownership: assign it to only one live
-`MoreAppsView` at a time. A new owner retries its first request even when the prior
-owner used the same app, artwork URL, and catalog revision.
+Pin the screen to the edges of its container, not to the safe area: the
+artwork reaches the screen edges while the rows stay inside the safe area.
+SwiftUI's `MoreAppsScreen` does this itself. For a remote catalog, use
+`MoreAppsScreenView(url:)` as shown in the
+[full-screen catalog](#full-screen-catalog-ios-tvos-and-macos) section.
+
+When the focused destination has a `backgroundImageURL`, the screen requests
+artwork with a maximum decoded dimension of 1,920 pixels, applies a dark
+legibility overlay, and crossfades it behind the cards. Focus changes cancel
+stale work and keep the current image visible until its replacement succeeds;
+a load failure or destination without artwork clears the previous image and
+leaves the screen's dark blue gradient. A successful reload starts a new data
+session, so the same focused artwork is retried after a transient failure.
+Reduce Motion disables the crossfade. The sample catalog uses Andromeda 17K's
+first App Store tvOS screenshot; for production catalogs, hosting approved
+artwork on a URL you control avoids depending on a storefront asset URL
+remaining stable.
 
 When `backgroundImageURL` is omitted, focus artwork falls back to the package's
 fixed first App Store screenshot catalog in `Resources/DefaultBackgrounds.json`.
@@ -296,7 +302,6 @@ overrides this default; unknown apps or platforms without a destination have no
 fallback. No App Store metadata lookup is performed. Use
 `MoreApp.resolvedBackgroundImageURL(for:)` to inspect the effective URL.
 Omitting an image URL opts into defaults; there is no per-app disable flag.
-To disable all focused backgrounds, leave `MoreAppsView.focusedBackgroundView` unassigned.
 This catalog applies to focus artwork only; presentation requests preserve the
 destination's explicitly supplied image URL.
 
@@ -388,7 +393,7 @@ An ungrouped array still produces one row without a category heading.
 In array catalogs, apps with the same embedded category ID share one row.
 If their metadata differs, the first eligible app in display order supplies
 the row title and category priority.
-The original banner views remain single rows.
+The iOS and macOS banner views remain single rows.
 
 The provider resolves each version 1 reference into read-only `MoreApp.category`
 metadata. Encoding the returned apps as an array preserves that metadata inline
@@ -415,7 +420,7 @@ remains visible when a focused app has no usable screenshot.
 `RemoteJSONMoreAppsProvider` uses Alamofire, requires HTTPS throughout redirects,
 limits catalog responses to one megabyte, validates HTTP status codes, and
 distinguishes transport/HTTP failures from JSON decoding failures.
-The manual load and reload calls below are for UIKit (iOS and tvOS).
+The manual load and reload calls below are for the UIKit banner on iOS.
 On macOS, use [MoreAppsScreen(url:)](#macos-integration) for automatic loading.
 
 ```swift
@@ -440,8 +445,8 @@ Call `await moreAppsView.reload()` to fetch again with the most recently supplie
 provider. Starting another provider load cancels the prior TCA effect so a stale
 response cannot replace newer state.
 
-The optional `backgroundImageURL` belongs to each platform destination. The built-in
-focus-background synchronization reads it from the matching tvOS destination, and
+The optional `backgroundImageURL` belongs to each platform destination. The tvOS screen
+reads it from the matching tvOS destination for its focus artwork, and
 older catalogs that omit it continue to decode. The JSON schema is demonstrated in
 [Samples/RemoteJSON/more-apps.json](Samples/RemoteJSON/more-apps.json).
 Omitted artwork also uses the same registered default screenshot fallback.
@@ -585,8 +590,8 @@ selected at launch. Runtime language switching is not supported.
 
 ## SwiftUI
 
-On iOS and tvOS, the SwiftUI wrapper hosts a UIKit collection view.
-On macOS, the same name refers to the native SwiftUI banner:
+On iOS, the SwiftUI wrapper hosts a UIKit collection view.
+On macOS, the same name refers to the native SwiftUI banner. It is not available on tvOS:
 
 ```swift
 MoreAppsSwiftUIView(
@@ -602,7 +607,7 @@ apps and restores the row when the catalog has visible apps again. A finite
 height proposal limits the viewport so large content scrolls inside the row.
 Use `.fixedSize(horizontal: false, vertical: true)` to preserve the natural height.
 The wrapper accepts an optional `MoreAppsPresenting` implementation when an iOS
-SwiftUI host opts into platform presentation. tvOS and direct-open behavior do
+SwiftUI host opts into platform presentation. Direct-open behavior does
 not require a presenter.
 
 ## Public API overview
@@ -625,13 +630,11 @@ not require a presenter.
   catalog and artwork implementations.
 - `MoreAppsScreen`: full-screen SwiftUI catalog on iOS, tvOS and macOS.
 - `MoreAppsScreenView`: UIKit catalog on iOS and tvOS.
-- `MoreAppsFocusedBackgroundView`: UIKit view available on iOS and tvOS for
-  displaying the focused tvOS card's background artwork.
-- `MoreAppsView`: UIKit banner on iOS and tvOS with `setApps`, `load`, `reload`,
+- `MoreAppsView`: UIKit banner on iOS with `setApps`, `load`, `reload`,
   `onEvent` and `refreshImpressions()`. On macOS, use the native SwiftUI banner
-  `MoreAppsView(apps:)` instead of the UIKit methods.
-- `MoreAppsSwiftUIView`: SwiftUI adapter on iOS and tvOS, and a type alias
-  for `MoreAppsView` on macOS.
+  `MoreAppsView(apps:)` instead of the UIKit methods. Not available on tvOS.
+- `MoreAppsSwiftUIView`: SwiftUI adapter on iOS, and a type alias
+  for `MoreAppsView` on macOS. Not available on tvOS.
 
 Every public declaration includes DocC documentation in source. Internal reducers,
 cells, event envelopes, and caches remain implementation details.

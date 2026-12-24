@@ -6,10 +6,10 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI) && os(iOS)
   import SwiftUI
 
-  /// A SwiftUI wrapper around the UIKit-based ``MoreAppsView``.
+  /// A SwiftUI wrapper around the UIKit-based ``MoreAppsView`` on iOS.
   @MainActor
   public struct MoreAppsSwiftUIView: UIViewRepresentable {
     private let apps: [MoreApp]

@@ -11,11 +11,10 @@ import UIKit
 
 @MainActor
 final class MoreAppsExampleViewController: UIViewController {
-  private let focusedBackgroundView = MoreAppsFocusedBackgroundView()
-
-  // Selecting a card opens an installed app immediately, then falls back to
-  // the system App Store app without presenting intermediate package UI.
-  private lazy var moreAppsView = MoreAppsView(
+  // The screen fills itself with the focused app's artwork. Selecting a card
+  // opens an installed app immediately, then falls back to the system App Store app.
+  private lazy var moreAppsView = MoreAppsScreenView(
+    provider: StaticMoreAppsProvider(apps: Self.catalog),
     configuration: .init(
       title: "More Apps on Apple TV",
       cardSpacing: 28,
@@ -25,40 +24,29 @@ final class MoreAppsExampleViewController: UIViewController {
         bottom: 24,
         trailing: 64
       ),
-      allowedCustomDeepLinkSchemes: ["andromeda17k"],
-      selectionBehavior: .directOpen
-    )
+      allowedCustomDeepLinkSchemes: ["andromeda17k"]
+    ),
+    imageLoader: MoreAppsImageLoader.shared,
+    opener: DefaultMoreAppsOpener.shared
   )
 
   override func viewDidLoad() {
     super.viewDidLoad()
 
-    focusedBackgroundView.translatesAutoresizingMaskIntoConstraints = false
     moreAppsView.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(focusedBackgroundView)
     view.addSubview(moreAppsView)
-    moreAppsView.focusedBackgroundView = focusedBackgroundView
 
+    // Pin to the view, not the safe area, so the artwork reaches the screen edges.
     NSLayoutConstraint.activate([
-      focusedBackgroundView.topAnchor.constraint(equalTo: view.topAnchor),
-      focusedBackgroundView.leadingAnchor.constraint(
-        equalTo: view.leadingAnchor
-      ),
-      focusedBackgroundView.trailingAnchor.constraint(
-        equalTo: view.trailingAnchor
-      ),
-      focusedBackgroundView.bottomAnchor.constraint(
-        equalTo: view.bottomAnchor
-      ),
+      moreAppsView.topAnchor.constraint(equalTo: view.topAnchor),
       moreAppsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       moreAppsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      moreAppsView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      moreAppsView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
 
     moreAppsView.onEvent = { event in
       print("MoreAppsKit event:", event)
     }
-    moreAppsView.setApps(Self.catalog)
   }
 
   private static let catalog = [

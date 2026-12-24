@@ -6,12 +6,13 @@
 //  Copyright © 2026 MoreAppsKit. All rights reserved.
 //
 
-#if canImport(UIKit)
+#if os(iOS)
   import ComposableArchitecture
   import UIKit
 
-  /// A reusable, horizontally scrolling UIKit view for cross-promoting apps.
+  /// A reusable, horizontally scrolling UIKit view for cross-promoting apps on iOS.
   ///
+  /// Apple TV apps use ``MoreAppsScreenView``, which draws the focused app's artwork itself.
   /// The view filters all input through the current platform and bundle identifier,
   /// renders changes with a diffable data source, and owns no view-controller state.
   @MainActor
@@ -31,35 +32,6 @@
       didSet { scheduleEventDeliveryIfNeeded() }
     }
 
-    /// A host-owned full-screen view that displays the focused app's artwork.
-    ///
-    /// Place the background view behind the host interface before assigning it.
-    /// MoreAppsView keeps only a weak reference and synchronizes tvOS Focus Engine
-    /// changes with ``MoreApp/resolvedBackgroundImageURL(for:)``, using explicit
-    /// destination artwork before registered default screenshots.
-    /// Do not share one background view between multiple live MoreAppsView
-    /// instances; ownership is exclusive and the most recent assignment wins.
-    public weak var focusedBackgroundView: MoreAppsFocusedBackgroundView? {
-      didSet {
-        titleLabel.showsBackdrop = focusedBackgroundView != nil
-        #if os(tvOS)
-          titleTopConstraint.constant = titleLabel.showsBackdrop ? MoreAppsTitleLabel.backdropVerticalPadding : 0
-        #endif
-        guard oldValue !== focusedBackgroundView else { return }
-        oldValue?.detach(ownerID: focusedBackgroundOwnerID)
-        focusedBackgroundView?.attach(ownerID: focusedBackgroundOwnerID) {
-          [weak self, weak background = focusedBackgroundView] in
-          guard let self, self.focusedBackgroundView === background else { return }
-          self.focusedBackgroundView = nil
-        }
-        renderFocusedBackground(
-          appID: store.focusedAppID,
-          imageURL: store.focusedBackgroundImageURL,
-          dataSessionID: store.dataSessionID
-        )
-      }
-    }
-
     private var configuration: MoreAppsConfiguration
     private var imageLoader: any MoreAppsImageLoading
     private let flowLayout: UICollectionViewFlowLayout
@@ -71,7 +43,6 @@
     private let collectionView: UICollectionView
     private let titleLabel = MoreAppsTitleLabel()
     private let store: StoreOf<MoreAppsFeature>
-    private let focusedBackgroundOwnerID = UUID()
     private var dataSource: UICollectionViewDiffableDataSource<Section, MoreApp.ID>!
     private var provider: MoreAppsProviderClient?
     private var currentApps: [MoreApp.ID: MoreApp] = [:]
@@ -111,9 +82,8 @@
     ///   - configuration: Visual and behavioral options for the view.
     ///   - opener: The object used for deep links and App Store URLs.
     ///   - presenter: An optional platform presentation implementation. In
-    ///     platform-presentation mode, iOS falls back to `opener` when it is
-    ///     absent or fails. tvOS bypasses this collaborator and opens its
-    ///     destination immediately.
+    ///     platform-presentation mode, the view falls back to `opener` when it is
+    ///     absent or fails.
     ///   - imageLoader: The loader used for remote app icons.
     public init(
       configuration: MoreAppsConfiguration,
@@ -165,11 +135,6 @@
     }
 
     deinit {
-      let backgroundView = focusedBackgroundView
-      let ownerID = focusedBackgroundOwnerID
-      Task { @MainActor [weak backgroundView, ownerID] in
-        backgroundView?.detach(ownerID: ownerID)
-      }
       eventDeliveryTask?.cancel()
     }
 
@@ -293,9 +258,7 @@
       viewport.translatesAutoresizingMaskIntoConstraints = false
       viewport.contentInsetAdjustmentBehavior = .never
       viewport.delegate = self
-      #if os(iOS)
-        viewport.scrollsToTop = false
-      #endif
+      viewport.scrollsToTop = false
       addSubview(viewport)
       let content = viewport.contentLayoutGuide
       let frameGuide = viewport.frameLayoutGuide
@@ -325,9 +288,6 @@
         MoreAppCardCell.self,
         forCellWithReuseIdentifier: MoreAppCardCell.reuseIdentifier
       )
-      #if os(tvOS)
-        collectionView.remembersLastFocusedIndexPath = true
-      #endif
       viewport.addSubview(collectionView)
 
       let collectionHeightConstraint = collectionView.heightAnchor.constraint(
@@ -411,12 +371,7 @@
     private func bindStore() {
       observe { [weak self] in
         guard let self else { return }
-        self.render(
-          apps: self.store.apps,
-          focusedAppID: self.store.focusedAppID,
-          focusedBackgroundImageURL: self.store.focusedBackgroundImageURL,
-          dataSessionID: self.store.dataSessionID
-        )
+        self.render(apps: self.store.apps, dataSessionID: self.store.dataSessionID)
       }
     }
 
@@ -427,12 +382,7 @@
       invalidateIntrinsicContentSize()
     }
 
-    private func render(
-      apps: [MoreApp],
-      focusedAppID: MoreApp.ID?,
-      focusedBackgroundImageURL: URL?,
-      dataSessionID: Int
-    ) {
+    private func render(apps: [MoreApp], dataSessionID: Int) {
       updateVisibility(isEmpty: apps.isEmpty)
 
       let newSession = renderedSessionID != dataSessionID
@@ -442,11 +392,6 @@
         impressions.update(apps: apps, sessionID: dataSessionID)
       }
       if changed { applySnapshot(apps: apps) }
-      renderFocusedBackground(
-        appID: focusedAppID,
-        imageURL: focusedBackgroundImageURL,
-        dataSessionID: dataSessionID
-      )
 
       // Keep this observation active so reducer-enqueued events schedule delivery.
       _ = store.pendingEvents
@@ -487,28 +432,6 @@
       snapshot.reconfigureItems(snapshot.itemIdentifiers)
       dataSource.apply(snapshot, animatingDifferences: false)
     }
-
-    private func renderFocusedBackground(
-      appID: MoreApp.ID?,
-      imageURL: URL?,
-      dataSessionID: Int
-    ) {
-      focusedBackgroundView?.display(
-        appID: appID,
-        imageURL: imageURL,
-        requestRevision: dataSessionID,
-        ownerID: focusedBackgroundOwnerID
-      )
-    }
-
-    #if os(tvOS)
-      func updateFocusedApp(at indexPath: IndexPath?) {
-        let appID: MoreApp.ID? = indexPath.flatMap {
-          dataSource.itemIdentifier(for: $0)
-        }
-        store.send(.focusChanged(appID: appID))
-      }
-    #endif
 
     private func scheduleEventDeliveryIfNeeded() {
       guard eventDeliveryTask == nil,
@@ -642,29 +565,6 @@
   }
 
   extension MoreAppsView: UICollectionViewDelegate {
-    #if os(tvOS)
-      /// Synchronizes Focus Engine changes with optional background artwork.
-      public func collectionView(
-        _ collectionView: UICollectionView,
-        didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
-        with coordinator: UIFocusAnimationCoordinator
-      ) {
-        updateFocusedApp(at: context.nextFocusedIndexPath)
-        if let indexPath = context.nextFocusedIndexPath {
-          revealFocusedCard(at: indexPath, animated: !UIAccessibility.isReduceMotionEnabled)
-        }
-      }
-
-      func revealFocusedCard(at indexPath: IndexPath, animated: Bool) {
-        guard let item = collectionView.layoutAttributesForItem(at: indexPath) else { return }
-        let insets = flowLayout.sectionInset
-        let margin = min(insets.left, insets.right)
-        let target = item.frame.insetBy(dx: -margin, dy: 0)
-        guard !collectionView.bounds.contains(target) else { return }
-        collectionView.scrollRectToVisible(target, animated: animated)
-      }
-    #endif
-
     /// Handles selection of a promoted app card.
     public func collectionView(
       _ collectionView: UICollectionView,

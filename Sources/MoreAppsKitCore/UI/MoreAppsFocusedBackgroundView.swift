@@ -28,16 +28,11 @@
     return max(0, value)
   }
 
-  /// A full-screen image view synchronized with the focused tvOS ``MoreAppsView`` card.
+  /// The artwork ``MoreAppsScreenView`` places behind its rows for the focused tvOS card.
   ///
-  /// Add this view behind the rest of a host's interface and assign it to
-  /// ``MoreAppsView/focusedBackgroundView``. Artwork uses the focused app's
-  /// ``MoreApp/resolvedBackgroundImageURL(for:)``: an explicit destination URL
-  /// takes precedence over registered default screenshots. Stale work is cancelled when
-  /// focus changes, and transitions honor Reduce Motion.
-  /// Assign each instance to at most one live ``MoreAppsView`` at a time.
+  /// Stale work is cancelled when focus changes, and transitions honor Reduce Motion.
   @MainActor
-  public final class MoreAppsFocusedBackgroundView: UIView {
+  final class MoreAppsFocusedBackgroundView: UIView {
     typealias ImageProvider = @MainActor (URL, Int) async throws -> UIImage
     typealias TransitionPerformer =
       @MainActor (
@@ -57,27 +52,18 @@
     private var requestedAppID: MoreApp.ID?
     private var requestedImageURL: URL?
     private var requestedRevision = 0
-    private var requestedOwnerID: UUID?
     private var renderedAppID: MoreApp.ID?
     private var requestGeneration: UInt = 0
-    private var ownerID: UUID?
-    private var onRelease: (@MainActor @Sendable () -> Void)?
 
     var imageRequestDidStart: (() -> Void)?
     var imageRequestDidFinish: (() -> Void)?
-    var ownerDetachmentDidFinish: ((Bool) -> Void)?
-
-    /// Receives non-cancellation failures while loading focused artwork.
-    ///
-    /// MoreAppsKit does not log or transmit these errors. Use this callback for
-    /// host diagnostics when artwork availability is operationally important.
-    public var onImageLoadingFailure: ((URL, any Error) -> Void)?
+    var onImageLoadingFailure: ((URL, any Error) -> Void)?
 
     /// The opacity of the black overlay placed above focused artwork.
     ///
     /// Values are clamped to the range from zero through one. The default is
     /// `0.46`, which keeps foreground cards legible over bright screenshots.
-    public var dimmingAlpha: CGFloat {
+    var dimmingAlpha: CGFloat {
       didSet {
         dimmingAlpha = moreAppsNormalizedDimmingAlpha(dimmingAlpha)
         if imageView.image != nil {
@@ -94,7 +80,7 @@
     ///     Values are clamped to `1...4096`.
     ///   - dimmingAlpha: The opacity of the black foreground-legibility overlay.
     ///   - transitionDuration: The crossfade duration when Reduce Motion is off.
-    public convenience init(
+    convenience init(
       imageLoader: any MoreAppsImageLoading,
       maximumPixelSize: Int = 1_920,
       dimmingAlpha: CGFloat = 0.46,
@@ -157,25 +143,18 @@
 
     deinit {
       imageTask?.cancel()
-      if let onRelease {
-        Task { @MainActor in onRelease() }
-      }
     }
 
     func display(
       appID: MoreApp.ID?,
       imageURL: URL?,
       requestRevision: Int = 0,
-      ownerID: UUID? = nil,
       animated: Bool = true
     ) {
-      guard ownerID == nil || self.ownerID == ownerID else { return }
-
       guard
         requestedAppID != appID
           || requestedImageURL != imageURL
           || requestedRevision != requestRevision
-          || requestedOwnerID != ownerID
       else {
         return
       }
@@ -187,7 +166,6 @@
       requestedAppID = appID
       requestedImageURL = imageURL
       requestedRevision = requestRevision
-      requestedOwnerID = ownerID
 
       guard let appID, let imageURL else {
         setImage(nil, appID: nil, animated: animated)
@@ -203,9 +181,7 @@
           guard let self,
             self.requestGeneration == generation,
             self.requestedAppID == appID,
-            self.requestedImageURL == imageURL,
-            self.requestedOwnerID == ownerID,
-            self.ownerID == ownerID
+            self.requestedImageURL == imageURL
           else {
             return
           }
@@ -216,9 +192,7 @@
             self.requestGeneration == generation,
             self.requestedAppID == appID,
             self.requestedImageURL == imageURL,
-            self.requestedRevision == requestRevision,
-            self.requestedOwnerID == ownerID,
-            self.ownerID == ownerID
+            self.requestedRevision == requestRevision
           else {
             return
           }
@@ -229,9 +203,7 @@
             self.requestGeneration == generation,
             self.requestedAppID == appID,
             self.requestedImageURL == imageURL,
-            self.requestedRevision == requestRevision,
-            self.requestedOwnerID == ownerID,
-            self.ownerID == ownerID
+            self.requestedRevision == requestRevision
           else {
             return
           }
@@ -241,24 +213,6 @@
         }
       }
       imageRequestDidStart?()
-    }
-
-    func attach(ownerID: UUID, onRelease: (@MainActor @Sendable () -> Void)? = nil) {
-      let previousRelease = self.ownerID == ownerID ? nil : self.onRelease
-      self.ownerID = ownerID
-      self.onRelease = onRelease
-      previousRelease?()
-    }
-
-    func detach(ownerID: UUID) {
-      guard self.ownerID == ownerID else {
-        ownerDetachmentDidFinish?(false)
-        return
-      }
-      self.ownerID = nil
-      onRelease = nil
-      display(appID: nil, imageURL: nil, animated: false)
-      ownerDetachmentDidFinish?(true)
     }
 
     var displayedImage: UIImage? {

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Removed
+
+- Remove the banner `MoreAppsView`, `MoreAppsSwiftUIView` and their
+  initializers on tvOS, and remove `MoreAppsFocusedBackgroundView` and
+  `MoreAppsView.focusedBackgroundView` on every platform. A banner left the
+  area behind it to the host, so Apple TV could show no artwork for the focused
+  app. Use `MoreAppsScreenView` or `MoreAppsScreen`, which draw it themselves.
+  The iOS and macOS banners are unchanged.
+
+### Fixed
+
+- Extend the artwork of SwiftUI's `MoreAppsScreen` to the screen edges on
+  Apple TV instead of leaving a black band around the safe area.
+
 ## [0.4.0] - 2026-12-24
 
 ### Fixed

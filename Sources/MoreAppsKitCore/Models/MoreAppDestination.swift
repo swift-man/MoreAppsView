@@ -21,8 +21,7 @@ public struct MoreAppDestination: Codable, Hashable, Sendable {
 
   /// An optional promotional image shown while this destination is focused.
   ///
-  /// On tvOS, ``MoreAppsView`` can render this image with
-  /// ``MoreAppsFocusedBackgroundView``. The value remains platform-specific so
+  /// On tvOS, ``MoreAppsScreenView`` fills the screen with this image. The value remains platform-specific so
   /// shared catalogs can keep artwork associated with the matching destination.
   /// An explicit value overrides registered default screenshots. A `nil` value
   /// allows ``MoreApp/resolvedBackgroundImageURL(for:)`` to use the default catalog;
