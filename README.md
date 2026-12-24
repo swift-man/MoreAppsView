@@ -31,10 +31,13 @@ package:
 dependencies: [
   .package(
     url: "https://github.com/swift-man/MoreAppsView.git",
-    from: "0.5.0"
+    .upToNextMinor(from: "0.5.0")
   )
 ]
 ```
+
+Before 1.0, a minor release can remove public API, so this accepts patch
+releases only. In Xcode, choose the **Up to Next Minor Version** rule.
 
 Then add `MoreAppsKit` to the consuming target and import it:
 
