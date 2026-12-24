@@ -79,6 +79,8 @@
         layer.insertSublayer(fallback, at: 0)
         addSubview(background)
         background.imageRequestDidFinish = { [weak self] in self?.updateTitleContrast() }
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(retryFailedArtwork), name: UIApplication.didBecomeActiveNotification, object: nil)
       #else
         backgroundColor = .systemBackground
       #endif
@@ -109,8 +111,16 @@
       super.didMoveToWindow()
       guard window != nil else { return }
       if !started { load() }
+      #if os(tvOS)
+        retryFailedArtwork()
+      #endif
       setNeedsLayout()
     }
+
+    #if os(tvOS)
+      // A failed load would otherwise leave the gradient until focus moves, which a single card cannot do.
+      @objc private func retryFailedArtwork() { background.retryFailedRequest() }
+    #endif
 
     private func load() {
       started = true

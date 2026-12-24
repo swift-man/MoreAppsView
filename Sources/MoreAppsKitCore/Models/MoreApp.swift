@@ -8,7 +8,7 @@
 
 import Foundation
 
-/// Metadata describing an app that can be promoted by ``MoreAppsView``.
+/// Metadata describing an app that can be promoted by the package's banner and full-screen views.
 public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   /// A stable identifier used for diffing, events, and duplicate removal.
   public let id: String

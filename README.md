@@ -288,8 +288,9 @@ artwork with a maximum decoded dimension of 1,920 pixels, applies a dark
 legibility overlay, and crossfades it behind the cards. Focus changes cancel
 stale work and keep the current image visible until its replacement succeeds;
 a load failure or destination without artwork clears the previous image and
-leaves the screen's dark blue gradient. A successful reload starts a new data
-session, so the same focused artwork is retried after a transient failure.
+leaves the screen's dark blue gradient. Failed artwork is requested again when
+the app becomes active, when the screen returns to a window, when focus moves
+to another card and back, and when the catalog is loaded again.
 Reduce Motion disables the crossfade. The sample catalog uses Andromeda 17K's
 first App Store tvOS screenshot; for production catalogs, hosting approved
 artwork on a URL you control avoids depending on a storefront asset URL
@@ -552,9 +553,10 @@ this also renews the 60-second budget of finite effects. Such restarts stop
 10 seconds after the first stall until the next viewport, host, app list,
 scene activation or explicit refresh change.
 Removing a loop gives the remaining effects a fresh cycle.
-If a UIKit host adds, replaces, or removes an animation directly on a layer
+If an iOS host of the UIKit banner adds, replaces, or removes an animation directly on a layer
 without changing a view property, call
 `moreAppsView.refreshImpressions()` once immediately afterwards, not every frame.
+The full screen has no such call.
 Each call restarts animation sampling for cards that have not yet recorded
 an impression. Previously recorded impressions are preserved. A one-time
 follow-up also checks paused layers after their presentation updates.

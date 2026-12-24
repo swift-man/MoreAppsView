@@ -265,6 +265,35 @@
     }
 
     @Test
+    func testRetryRequestsOnlyFailedArtworkAgain() async {
+      let image = UIImage(systemName: "sparkles")!
+      var requestCount = 0
+      let view = makeView { _, _ in
+        requestCount += 1
+        if requestCount == 1 {
+          throw MoreAppsImageLoadingError.decodingFailed
+        }
+        return image
+      }
+
+      view.retryFailedRequest()
+      #expect(requestCount == 0)
+
+      view.display(appID: "andromeda", imageURL: TestFixtures.backgroundImageURL, animated: false)
+      await waitForImageRequestToFinish(in: view)
+      #expect(view.displayedImage == nil)
+
+      view.retryFailedRequest()
+      await waitForImageRequestToFinish(in: view)
+      #expect(requestCount == 2)
+      #expect(view.displayedImage === image)
+
+      view.retryFailedRequest()
+      #expect(!view.isLoadingImage)
+      #expect(requestCount == 2)
+    }
+
+    @Test
     func testNewRequestRevisionRetriesTheSameFailedArtwork() async {
       let image = UIImage(systemName: "sparkles")!
       var requestCount = 0

@@ -215,6 +215,14 @@
       imageRequestDidStart?()
     }
 
+    /// Requests the current artwork again when its last load failed.
+    func retryFailedRequest() {
+      guard imageTask == nil, imageView.image == nil, let appID = requestedAppID, let imageURL = requestedImageURL
+      else { return }
+      requestedImageURL = nil
+      display(appID: appID, imageURL: imageURL, requestRevision: requestedRevision)
+    }
+
     var displayedImage: UIImage? {
       imageView.image
     }
