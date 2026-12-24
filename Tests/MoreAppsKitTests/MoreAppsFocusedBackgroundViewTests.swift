@@ -265,6 +265,41 @@
     }
 
     @Test
+    func testNewRequestRevisionRetriesTheSameFailedArtwork() async {
+      let image = UIImage(systemName: "sparkles")!
+      var requestCount = 0
+      let view = makeView { _, _ in
+        requestCount += 1
+        if requestCount == 1 {
+          throw MoreAppsImageLoadingError.decodingFailed
+        }
+        return image
+      }
+
+      func display(revision: Int) {
+        view.display(
+          appID: "andromeda",
+          imageURL: TestFixtures.backgroundImageURL,
+          requestRevision: revision,
+          animated: false
+        )
+      }
+      display(revision: 1)
+      await waitForImageRequestToFinish(in: view)
+      #expect(view.displayedImage == nil)
+
+      display(revision: 1)
+      #expect(!view.isLoadingImage)
+      #expect(requestCount == 1)
+
+      display(revision: 2)
+      await waitForImageRequestToFinish(in: view)
+      #expect(requestCount == 2)
+      #expect(view.displayedAppID == "andromeda")
+      #expect(view.displayedImage === image)
+    }
+
+    @Test
     func testDimmingAlphaIsClamped() {
       let view = makeView { _, _ in UIImage() }
 

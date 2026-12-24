@@ -29,11 +29,7 @@
         view.setApps([TestFixtures.app(platforms: [.iOS])])
         await Task.yield()
 
-        #if os(iOS)
-          #expect(!view.isHidden)
-        #elseif os(tvOS)
-          #expect(view.isHidden)
-        #endif
+        #expect(!view.isHidden)
       }
 
       @Test
