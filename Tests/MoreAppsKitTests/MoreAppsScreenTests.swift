@@ -185,6 +185,44 @@
         #expect(loader.artwork == [TestFixtures.backgroundImageURL])
       }
 
+      @Test
+      func failedArtworkIsRequestedAgainOnActivationAndWindowReturn() async throws {
+        let app = TestFixtures.app(
+          id: "focused", platforms: [.tvOS], backgroundImageURL: TestFixtures.backgroundImageURL)
+        let loader = ArtworkRecorder()
+        let screen = MoreAppsScreenView(
+          provider: StaticMoreAppsProvider(apps: [app]), configuration: .default, imageLoader: loader,
+          opener: NoNetwork())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        screen.frame = window.bounds
+        window.addSubview(screen)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let viewport = try #require(screen.subviews.compactMap { $0 as? UIScrollView }.first)
+        for _ in 0..<100 where viewport.isHidden {
+          try await Task.sleep(for: .milliseconds(10))
+        }
+        screen.layoutIfNeeded()
+        let shelf = try #require(viewport.subviews.flatMap(\.subviews).compactMap { $0 as? MoreAppsShelf }.first)
+        shelf.updateFocusedCard(at: IndexPath(item: 0, section: 0))
+        func requests(_ count: Int) async throws -> Int {
+          // The failed load settles a turn after its request is recorded.
+          for _ in 0..<100 where loader.artwork.count < count {
+            try await Task.sleep(for: .milliseconds(10))
+          }
+          try await Task.sleep(for: .milliseconds(50))
+          return loader.artwork.count
+        }
+        #expect(try await requests(1) == 1)
+
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(try await requests(2) == 2)
+
+        screen.removeFromSuperview()
+        window.addSubview(screen)
+        #expect(try await requests(3) == 3)
+      }
+
       @MainActor
       private final class ArtworkRecorder: MoreAppsImageLoading {
         var artwork: [URL] = []
