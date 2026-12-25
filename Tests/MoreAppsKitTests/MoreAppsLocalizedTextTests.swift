@@ -83,34 +83,29 @@ struct MoreAppsLocalizedTextTests {
     #expect(app.subtitle == nil)
   }
 
-  @Test(arguments: ["1", "null", #"["Space"]"#, #"{"en":1}"#])
-  func nameOfAnotherTypeFailsDecoding(name: String) {
-    #expect(throws: DecodingError.self) {
-      try app(name: name, subtitle: "null")
-    }
-  }
-
-  @Test(arguments: ["1", #"["Space"]"#])
-  func typeErrorNamesBothAcceptedForms(name: String) throws {
-    let context = try typeMismatch(name: name)
+  @Test(arguments: ["1", "null", #"["Space"]"#])
+  func nameOfAnotherTypeFailsWithBothAcceptedForms(name: String) throws {
+    let context = try decodingFailure(name: name)
 
     #expect(context.codingPath.map(\.stringValue) == ["name"])
     #expect(context.debugDescription == "Expected a string or translations keyed by language tag.")
   }
 
-  @Test
-  func typeErrorOfATranslationNamesItsLanguageTag() throws {
-    let context = try typeMismatch(name: #"{"en":"Space","ko":1}"#)
+  @Test(arguments: ["1", "null"])
+  func translationOfAnotherTypeFailsWithItsLanguageTag(translation: String) throws {
+    let context = try decodingFailure(name: #"{"en":"Space","ko":\#(translation)}"#)
 
     #expect(context.codingPath.map(\.stringValue) == ["name", "ko"])
   }
 
-  private func typeMismatch(name: String) throws -> DecodingError.Context {
+  private func decodingFailure(name: String) throws -> DecodingError.Context {
     let error = try #require(throws: DecodingError.self) {
       try app(name: name, subtitle: "null")
     }
-    guard case .typeMismatch(_, let context) = error else { throw error }
-    return context
+    switch error {
+    case .typeMismatch(_, let context), .valueNotFound(_, let context): return context
+    default: throw error
+    }
   }
 
   private func app(name: String, subtitle: String) throws -> MoreApp {
