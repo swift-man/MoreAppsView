@@ -18,16 +18,7 @@ public struct MoreAppsCategory: Codable, Hashable, Sendable {
   public let sortOrder: Int
 
   func label(preferences: [String]) -> String {
-    let labels = title.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    for language in preferences {
-      if let exact = labels[language] { return exact }
-      if let base = Locale(identifier: language).language.languageCode?.identifier,
-        let value = labels[base]
-      {
-        return value
-      }
-    }
-    return labels["en"] ?? labels.keys.sorted().first.flatMap { labels[$0] } ?? id
+    MoreAppsLocalizedText.text(in: title, preferences: preferences) ?? id
   }
 }
 

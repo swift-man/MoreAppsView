@@ -24,6 +24,13 @@
   of the package's own strings, so an app in Japanese showed English titles
   even when the catalog had Japanese ones.
 
+### Added
+
+- Accept translations keyed by language tag for an app's `name` and `subtitle`
+  in JSON catalogs, and show the one for the host app's language. Plain strings
+  still work. Older releases reject a catalog with translations, so serve it at
+  a new URL until all clients are updated.
+
 ## [0.4.0] - 2026-12-24
 
 ### Fixed

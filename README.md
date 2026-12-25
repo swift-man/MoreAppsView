@@ -170,6 +170,10 @@ let provider = StaticMoreAppsProvider(apps: apps)
 await moreAppsView.load(using: provider)
 ```
 
+Names and subtitles set in code are shown as they are. Pass text that is
+already localized, such as `String(localized:)`. A JSON catalog can carry the
+[translations](#translated-names-and-subtitles) itself.
+
 ## iOS integration
 
 Use a vertically scrolling host so large accessibility text remains reachable
@@ -387,7 +391,8 @@ For UIKit's `MoreAppsScreenView(url:)`, each new view instance owns a separate s
 Serve [catalog.json](Samples/RemoteJSON/catalog.json) over HTTPS. The version 1
 object contains `categories` and `apps`. Each category has a unique nonempty
 `id`, localized `title` map (language tags, with English fallback) and integer
-`sortOrder`. Each app optionally references one `categoryID`. Eligible apps
+`sortOrder`. Each app optionally references one `categoryID` and can have a
+[translated name and subtitle](#translated-names-and-subtitles). Eligible apps
 are sorted within each row; rows sort by category priority then ID. Empty
 categories disappear. Unknown or absent IDs collect in a final Other row.
 An ungrouped array still produces one row without a category heading.
@@ -454,6 +459,38 @@ older catalogs that omit it continue to decode. The JSON schema is demonstrated 
 Omitted artwork also uses the same registered default screenshot fallback.
 An unknown platform string fails decoding instead of accidentally exposing an app
 on the wrong platform.
+
+### Translated names and subtitles
+
+In an array or a version 1 catalog, `name` and `subtitle` can each be one
+string for every language or translations keyed by language tag:
+
+```json
+{
+  "id": "andromeda-17k",
+  "bundleIdentifier": "me.gorani.Andromeda17K",
+  "name": {"en": "Andromeda 17K", "ko": "안드로메다 은하 17K"},
+  "subtitle": {
+    "en": "17K galaxy panorama and full-screen clock",
+    "ko": "17K 은하 파노라마와 전체 화면 시계",
+    "ja": "17Kの銀河パノラマと全画面の時計"
+  },
+  "destinations": [
+    {"platform": "tvOS", "appStoreURL": "https://apps.apple.com/app/id6786789129"}
+  ],
+  "sortOrder": 20
+}
+```
+
+`MoreApp.name` and `subtitle` return the translation for the language the host
+app is displayed in (`Bundle.main.preferredLocalizations`), matching the full
+tag first and then its base language. Without one they return English, then any
+other translation. Blank translations are skipped. If none is left, the name is
+the app's `id` and the subtitle is `nil`. Category titles follow the same rule.
+Encoding an app keeps all of its translations.
+
+Older releases reject a catalog that contains translated names or subtitles.
+Serve it at a new URL until all clients are updated.
 
 ## Filtering rules
 
@@ -651,7 +688,7 @@ caller but are not cached.
 
 | Area | Responsibility |
 | --- | --- |
-| `Models` | Codable metadata, platform destinations, events, pure filtering |
+| `Models` | Codable metadata, translated catalog text, platform destinations, events, pure filtering |
 | `Data` | Provider protocol/client and static provider |
 | `MoreAppsKitNetworking/Data` | Alamofire remote JSON provider and response validation |
 | `Navigation` | URL-opening protocol, `UIApplication` and `NSWorkspace` implementations, dependency key |

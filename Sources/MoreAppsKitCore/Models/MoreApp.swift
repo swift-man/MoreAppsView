@@ -16,11 +16,16 @@ public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   /// The target app's bundle identifier.
   public let bundleIdentifier: String
 
-  /// The localized display name of the target app.
-  public let name: String
+  /// The target app's display name in the host app's language.
+  ///
+  /// A JSON catalog can give the name as translations keyed by language tag. Without one for the host
+  /// app's language this is the English name, then any other translation, and ``id`` if all are blank.
+  public var name: String { localizedName.text ?? id }
 
-  /// Optional supporting copy shown beneath the app name.
-  public let subtitle: String?
+  /// Optional supporting copy shown beneath the app name, in the host app's language.
+  ///
+  /// Translations are chosen as for ``name``. This is `nil` if all are blank.
+  public var subtitle: String? { localizedSubtitle?.text }
 
   /// An optional remote icon URL.
   public let iconURL: URL?
@@ -34,13 +39,22 @@ public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   /// Optional grouping information for the full-screen catalog.
   public package(set) var category: MoreAppsCategory?
 
+  private let localizedName: MoreAppsLocalizedText
+  private let localizedSubtitle: MoreAppsLocalizedText?
+
+  private enum CodingKeys: String, CodingKey {
+    case id, bundleIdentifier, iconURL, destinations, sortOrder, category
+    case localizedName = "name"
+    case localizedSubtitle = "subtitle"
+  }
+
   /// Creates app promotion metadata.
   ///
   /// - Parameters:
   ///   - id: A stable identifier for diffing and events.
   ///   - bundleIdentifier: The target app's bundle identifier.
-  ///   - name: The target app's display name.
-  ///   - subtitle: Optional supporting copy.
+  ///   - name: The target app's display name, already in the host app's language.
+  ///   - subtitle: Optional supporting copy, already in the host app's language.
   ///   - iconURL: An optional remote icon URL.
   ///   - destinations: Platform-specific destinations.
   ///   - sortOrder: The ascending display priority.
@@ -55,8 +69,8 @@ public struct MoreApp: Identifiable, Codable, Hashable, Sendable {
   ) {
     self.id = id
     self.bundleIdentifier = bundleIdentifier
-    self.name = name
-    self.subtitle = subtitle
+    localizedName = .verbatim(name)
+    localizedSubtitle = subtitle.map(MoreAppsLocalizedText.verbatim)
     self.iconURL = iconURL
     self.destinations = destinations
     self.sortOrder = sortOrder
