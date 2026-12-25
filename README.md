@@ -413,8 +413,9 @@ below does not add this disk fallback.
 On compact iPhones the screen leaves room for the next card in multi-app
 rows. Single cards expand to fit up to 480 points. Each row uses the tallest
 measured caption and title combination, including Dynamic Type. Category
-names follow the package UI language. On Apple TV, a dark blue background
-remains visible when a focused app has no usable screenshot.
+names follow the host app's language, which can be one that the package's own
+strings lack. On Apple TV, a dark blue background remains visible when a
+focused app has no usable screenshot.
 
 ## Remote JSON
 

@@ -20,6 +20,9 @@
   or the screen returns to a window, so a single-card screen does not keep
   its fallback gradient after a transient failure. A screen that is not in a
   window waits until it returns.
+- Show category titles in the host app's language. They followed the languages
+  of the package's own strings, so an app in Japanese showed English titles
+  even when the catalog had Japanese ones.
 
 ## [0.4.0] - 2026-12-24
 
