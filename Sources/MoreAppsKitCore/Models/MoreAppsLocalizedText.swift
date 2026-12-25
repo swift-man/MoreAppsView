@@ -19,8 +19,17 @@ enum MoreAppsLocalizedText: Codable, Hashable, Sendable {
     let container = try decoder.singleValueContainer()
     if let text = try? container.decode(String.self) {
       self = .verbatim(text)
-    } else {
+      return
+    }
+    do {
       self = .translations(try container.decode([String: String].self))
+    } catch DecodingError.typeMismatch(_, let context) where context.codingPath.count == decoder.codingPath.count {
+      // A wrong translation has a longer path and keeps its own error, which names the language tag.
+      throw DecodingError.typeMismatch(
+        Self.self,
+        DecodingError.Context(
+          codingPath: decoder.codingPath,
+          debugDescription: "Expected a string or translations keyed by language tag."))
     }
   }
 

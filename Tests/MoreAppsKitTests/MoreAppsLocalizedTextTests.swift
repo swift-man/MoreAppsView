@@ -90,6 +90,29 @@ struct MoreAppsLocalizedTextTests {
     }
   }
 
+  @Test(arguments: ["1", #"["Space"]"#])
+  func typeErrorNamesBothAcceptedForms(name: String) throws {
+    let context = try typeMismatch(name: name)
+
+    #expect(context.codingPath.map(\.stringValue) == ["name"])
+    #expect(context.debugDescription == "Expected a string or translations keyed by language tag.")
+  }
+
+  @Test
+  func typeErrorOfATranslationNamesItsLanguageTag() throws {
+    let context = try typeMismatch(name: #"{"en":"Space","ko":1}"#)
+
+    #expect(context.codingPath.map(\.stringValue) == ["name", "ko"])
+  }
+
+  private func typeMismatch(name: String) throws -> DecodingError.Context {
+    let error = try #require(throws: DecodingError.self) {
+      try app(name: name, subtitle: "null")
+    }
+    guard case .typeMismatch(_, let context) = error else { throw error }
+    return context
+  }
+
   private func app(name: String, subtitle: String) throws -> MoreApp {
     let json = """
       {"id":"sample","bundleIdentifier":"com.example.sample","destinations":[],"sortOrder":0,
