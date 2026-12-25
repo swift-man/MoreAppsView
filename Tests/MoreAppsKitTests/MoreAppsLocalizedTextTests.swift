@@ -19,6 +19,7 @@ struct MoreAppsLocalizedTextTests {
     (["ja"], "宇宙"),
     (["ko-KR"], "우주"),
     (["zh-Hant"], "太空"),
+    (["zh-HK"], "太空"),
     (["zh-Hans", "ja"], "宇宙"),
     (["fr"], "Space"),
     ([], "Space"),
@@ -28,6 +29,13 @@ struct MoreAppsLocalizedTextTests {
     let translations = ["de": "Weltraum", "en": "Space", "ko": "우주", "ja": "宇宙", "zh-Hant": "太空"]
 
     #expect(MoreAppsLocalizedText.text(in: translations, preferences: preferences) == expected)
+  }
+
+  @Test(arguments: [["en"], ["fr"]])
+  func regionalEnglishCountsAsEnglish(preferences: [String]) {
+    let translations = ["de": "Weltraum", "en-US": "Space"]
+
+    #expect(MoreAppsLocalizedText.text(in: translations, preferences: preferences) == "Space")
   }
 
   @Test

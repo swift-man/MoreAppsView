@@ -483,11 +483,12 @@ string for every language or translations keyed by language tag:
 ```
 
 `MoreApp.name` and `subtitle` return the translation for the language the host
-app is displayed in (`Bundle.main.preferredLocalizations`), matching the full
-tag first and then its base language. Without one they return English, then any
-other translation. Blank translations are skipped. If none is left, the name is
-the app's `id` and the subtitle is `nil`. Category titles follow the same rule.
-Encoding an app keeps all of its translations.
+app is displayed in (`Bundle.main.preferredLocalizations`). Tags are matched the
+way the system picks an app's localization, so an app in `zh-HK` shows a
+`zh-Hant` translation but not a `zh-Hans` one. Without a match they return
+English, then any other translation. Blank translations are skipped. If none is
+left, the name is the app's `id` and the subtitle is `nil`. Category titles
+follow the same rule. Encoding an app keeps all of its translations.
 
 Older releases reject a catalog that contains translated names or subtitles.
 Serve it at a new URL until all clients are updated.

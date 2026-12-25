@@ -41,15 +41,10 @@ enum MoreAppsLocalizedText: Codable, Hashable, Sendable {
     }
   }
 
-  /// Tries each preferred language by exact tag, then by base language. Falls back to English, then any translation.
+  /// Matches tags the way the system picks an app's localization: preferred languages, English, then any other tag.
   static func text(in translations: [String: String], preferences: [String]) -> String? {
     let texts = translations.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    for language in preferences {
-      if let exact = texts[language] { return exact }
-      if let base = Locale(identifier: language).language.languageCode?.identifier, let text = texts[base] {
-        return text
-      }
-    }
-    return texts["en"] ?? texts.keys.sorted().first.flatMap { texts[$0] }
+    let tags = Bundle.preferredLocalizations(from: texts.keys.sorted(), forPreferences: preferences + ["en"])
+    return tags.first.flatMap { texts[$0] }
   }
 }

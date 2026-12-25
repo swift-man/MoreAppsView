@@ -22,7 +22,8 @@
   window waits until it returns.
 - Show category titles in the host app's language. They followed the languages
   of the package's own strings, so an app in Japanese showed English titles
-  even when the catalog had Japanese ones.
+  even when the catalog had Japanese ones. Tags are also matched the way the
+  system picks an app's localization, so `en` finds a title given as `en-US`.
 
 ### Added
 
