@@ -20,6 +20,17 @@
   or the screen returns to a window, so a single-card screen does not keep
   its fallback gradient after a transient failure. A screen that is not in a
   window waits until it returns.
+- Show category titles in the host app's language. They followed the languages
+  of the package's own strings, so an app in Japanese showed English titles
+  even when the catalog had Japanese ones. Tags are also matched the way the
+  system picks an app's localization, so `en` finds a title given as `en-US`.
+
+### Added
+
+- Accept translations keyed by language tag for an app's `name` and `subtitle`
+  in JSON catalogs, and show the one for the host app's language. Plain strings
+  still work. Older releases reject a catalog with translations, so serve it at
+  a new URL until all clients are updated.
 
 ## [0.4.0] - 2026-12-24
 

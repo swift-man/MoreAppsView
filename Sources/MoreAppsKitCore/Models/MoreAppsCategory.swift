@@ -18,16 +18,7 @@ public struct MoreAppsCategory: Codable, Hashable, Sendable {
   public let sortOrder: Int
 
   func label(preferences: [String]) -> String {
-    let labels = title.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    for language in preferences {
-      if let exact = labels[language] { return exact }
-      if let base = Locale(identifier: language).language.languageCode?.identifier,
-        let value = labels[base]
-      {
-        return value
-      }
-    }
-    return labels["en"] ?? labels.keys.sorted().first.flatMap { labels[$0] } ?? id
+    MoreAppsLocalizedText.text(in: title, preferences: preferences) ?? id
   }
 }
 
@@ -36,7 +27,8 @@ struct MoreAppsSection {
   let apps: [MoreApp]
 
   // Input has already passed the reducer's eligibility, ordering and deduplication rules.
-  static func grouped(_ apps: [MoreApp], preferences: [String] = Bundle.module.preferredLocalizations) -> [Self] {
+  // The host app can be localized for languages that this package's own strings lack.
+  static func grouped(_ apps: [MoreApp], preferences: [String] = Bundle.main.preferredLocalizations) -> [Self] {
     let groups = Dictionary(grouping: apps, by: { $0.category?.id })
     // In array catalogs the first eligible app in display order defines the row metadata.
     let categories = groups.values.compactMap { $0.first?.category }.sorted {
